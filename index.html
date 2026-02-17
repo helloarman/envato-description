@@ -1137,8 +1137,7 @@
                 </button>
               </div>
               <table className="w-full text-sm border-collapse">
-                <thead>
-                  <tr>
+                <tr>
                     {rows[0].map((_, colIndex) => (
                       <td key={`col-action-${colIndex}`} className="p-1 text-center border-none">
                         {rows[0].length > 1 && (
@@ -1153,32 +1152,29 @@
                       </td>
                     ))}
                     <td className="w-8"></td>
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.map((row, rowIndex) => (
-                    <tr key={rowIndex}>
-                      {row.map((cell, colIndex) => (
-                        <td key={colIndex} className="p-1 border border-slate-200">
-                          <input
-                            type="text"
-                            value={cell}
-                            onChange={(e) => updateCell(rowIndex, colIndex, e.target.value)}
-                            className={`w-full p-1 focus:outline-none focus:bg-orange-50 ${rowIndex === 0 ? 'font-bold bg-slate-50' : ''}`}
-                            placeholder={rowIndex === 0 ? "Header" : "Data"}
-                          />
-                        </td>
-                      ))}
-                      <td className="w-8 border-none p-1 text-center">
-                        {rows.length > 1 && (
-                          <button onClick={() => removeRow(rowIndex)} className="text-red-300 hover:text-red-600">
-                            <Trash2 size={14} />
-                          </button>
-                        )}
+                </tr>
+                {rows.map((row, rowIndex) => (
+                  <tr key={rowIndex}>
+                    {row.map((cell, colIndex) => (
+                      <td key={colIndex} className="p-1 border border-slate-200">
+                        <input
+                          type="text"
+                          value={cell}
+                          onChange={(e) => updateCell(rowIndex, colIndex, e.target.value)}
+                          className={`w-full p-1 focus:outline-none focus:bg-orange-50 ${rowIndex === 0 ? 'font-bold bg-slate-50' : ''}`}
+                          placeholder={rowIndex === 0 ? "Header" : "Data"}
+                        />
                       </td>
-                    </tr>
-                  ))}
-                </tbody>
+                    ))}
+                    <td className="w-8 border-none p-1 text-center">
+                      {rows.length > 1 && (
+                        <button onClick={() => removeRow(rowIndex)} className="text-red-300 hover:text-red-600">
+                          <Trash2 size={14} />
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                ))}
               </table>
             </div>
           );
