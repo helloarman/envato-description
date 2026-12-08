@@ -61,6 +61,13 @@
         .cm-s-dracula .CodeMirror-dialog { background: #21222c; color: #f8f8f2; }
         /* Custom cursor for loading state */
         .cursor-wait { cursor: wait; }
+        /* Full height that follows the mobile browser's moving toolbars */
+        .app-shell { height: 100vh; height: 100dvh; }
+        @media (max-width: 639px) {
+            .image-popover { top: auto !important; left: 8px !important; right: 8px; bottom: 8px; width: auto; max-height: 70vh; }
+            /* Smaller text makes iPhones zoom in when a field is focused */
+            input:not(.card-name), textarea, select { font-size: 16px !important; }
+        }
         /* Applied to <body> while a block is being dragged */
         body.is-dragging, body.is-dragging * { cursor: grabbing !important; user-select: none !important; }
         /* The Builder's settings panel is narrow, so editor grids stack */
@@ -123,6 +130,7 @@
         const GripVertical = (props) => <IconBase {...props}><circle cx="9" cy="12" r="1"/><circle cx="9" cy="5" r="1"/><circle cx="9" cy="19" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="15" cy="5" r="1"/><circle cx="15" cy="19" r="1"/></IconBase>;
         const SearchIcon = (props) => <IconBase {...props}><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></IconBase>;
         const ShieldIcon = (props) => <IconBase {...props}><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></IconBase>;
+        const CloseIcon = (props) => <IconBase {...props}><path d="M18 6 6 18M6 6l12 12"/></IconBase>;
         const LayoutIcon = (props) => <IconBase {...props}><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/></IconBase>;
         const List = (props) => <IconBase {...props}><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></IconBase>;
         const Folder = (props) => <IconBase {...props}><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></IconBase>;
@@ -211,8 +219,8 @@
 
           return (
             <div
-              className={`shrink-0 flex flex-col bg-white ${width ? '' : 'w-[45%] max-w-[664px]'}`}
-              style={width ? { width, maxWidth: 'calc(100% - 320px)' } : undefined}
+              className={`shrink-0 flex flex-col bg-white h-[45%] w-full border-t border-slate-200 md:h-auto md:border-t-0 ${width ? 'md:w-[var(--pane)] md:max-w-[calc(100%-320px)]' : 'md:w-[45%] md:max-w-[664px]'}`}
+              style={width ? { '--pane': `${width}px` } : undefined}
             >
               <div className="flex justify-between items-center px-4 py-2 bg-slate-50 border-b border-slate-200 text-xs text-slate-500">
                 <span className="flex items-center gap-2"><Eye size={14} /> Preview</span>
@@ -326,8 +334,8 @@
           };
 
           return (
-            <div ref={splitRef} className="flex-1 min-h-0 flex">
-            <div className="flex-1 min-w-0 flex flex-col bg-[#282a36]">
+            <div ref={splitRef} className="flex-1 min-h-0 flex flex-col md:flex-row">
+            <div className="flex-1 min-w-0 min-h-0 flex flex-col bg-[#282a36]">
               <div className="flex justify-between items-center px-4 py-2 bg-[#21222c] border-b border-[#191a21] text-xs text-[#a9b1d6]">
                 <span className="flex items-center gap-2 font-mono"><CodeIcon size={14} /> description.html</span>
                 <div className="flex gap-2">
@@ -350,7 +358,7 @@
               <div ref={hostRef} className="code-editor flex-1 min-h-0" />
               <div className="flex justify-between px-4 py-1 bg-[#21222c] border-t border-[#191a21] text-[11px] text-[#6272a4] font-mono">
                 <span>Ln {cursor.line}, Col {cursor.col}</span>
-                <span>{cursor.lines} lines · {value.length.toLocaleString()} characters · HTML</span>
+                <span>{cursor.lines} lines<span className="hidden sm:inline"> · {value.length.toLocaleString()} characters · HTML</span></span>
               </div>
             </div>
             {showPreview && (
@@ -362,7 +370,7 @@
                   aria-label="Resize preview"
                   tabIndex={0}
                   title="Drag to resize, double-click to reset"
-                  className="group w-2 shrink-0 flex items-center justify-center cursor-col-resize touch-none bg-slate-200 hover:bg-brand-400 active:bg-brand-500 focus-visible:bg-brand-400 outline-none transition-colors"
+                  className="group hidden md:flex w-2 shrink-0 items-center justify-center cursor-col-resize touch-none bg-slate-200 hover:bg-brand-400 active:bg-brand-500 focus-visible:bg-brand-400 outline-none transition-colors"
                   onPointerDown={(e) => {
                     if (e.button !== 0) return;
                     e.preventDefault(); // no text selection while dragging
@@ -477,15 +485,15 @@
         const Bone = ({ className = "" }) => <div className={`rounded bg-slate-200/80 ${className}`} />;
 
         const ItemPagePreview = ({ html }) => (
-          <div className="-m-6 min-h-full bg-white">
+          <div className="-m-3 sm:-m-6 min-h-full bg-white">
             {/* Title area and page tabs */}
             <div className="bg-[#fafafa] border-b border-[#e1e8ed] pt-6" aria-hidden="true">
-              <div className="flex justify-center px-6">
+              <div className="flex justify-center px-3 sm:px-6">
                 <div className="hidden 2xl:block w-20 shrink-0" />
                 <div className="w-[1004px] max-w-full">
                   <Bone className="h-3 w-56 mb-4" />
                   <Bone className="h-6 w-4/5 mb-6" />
-                  <div className="flex items-end gap-6">
+                  <div className="flex items-end gap-4 sm:gap-6 overflow-hidden">
                     <div className="h-10 w-24 -mb-px flex items-center justify-center bg-white border border-[#e1e8ed] border-b-white rounded-t">
                       <Bone className="h-3 w-16" />
                     </div>
@@ -497,7 +505,7 @@
               </div>
             </div>
 
-            <div className="flex justify-center items-start px-6 pt-4 pb-20">
+            <div className="flex justify-center items-start px-3 sm:px-6 pt-4 pb-20">
               {/* Favourite / collection buttons */}
               <div className="hidden 2xl:flex w-20 shrink-0 flex-col gap-4" aria-hidden="true">
                 <Bone className="h-10 w-10" />
@@ -1883,14 +1891,14 @@
         );
 
         // Block list on the right of the Editor and the Builder
-        const Navigator = ({ blocks, drag, startDrag, selectedId, hoveredId, onHover, onSelect, onMove, onDuplicate, onRemove, onClose, className = '' }) => {
+        const Navigator = ({ blocks, drag, startDrag, selectedId, hoveredId, onHover, onSelect, onMove, onDuplicate, onRemove, onClose, drawerOpen, className = '' }) => {
           const listRef = useRef(null);
           useEffect(() => reveal(listRef.current, selectedId), [selectedId]);
           const action = "p-1 rounded text-slate-500 hover:bg-slate-100 disabled:opacity-30";
           const run = (fn) => (e) => { e.stopPropagation(); fn(); };
 
           return (
-            <aside className={`shrink-0 flex flex-col min-h-0 bg-white border-slate-200 ${className}`}>
+            <aside data-drawer-open={drawerOpen || undefined} className={`shrink-0 flex flex-col min-h-0 bg-white border-slate-200 ${className}`}>
               <div className="px-4 py-3 border-b border-slate-100">
                 <h2 className="flex items-center justify-between text-sm font-bold text-slate-800">
                   <span className="flex items-center gap-2"><List size={16} /> Structure</span>
@@ -1930,7 +1938,7 @@
                           <span className="block text-[11px] text-slate-400 truncate" title={summary}>{summary}</span>
                         </span>
                         {/* Actions sit over the text so names keep the full width until hovered */}
-                        <span className="absolute right-1 top-1/2 -translate-y-1/2 hidden group-hover:flex group-focus-within:flex items-center gap-0.5 p-0.5 rounded-md bg-white border border-slate-200 shadow-sm">
+                        <span className={`absolute right-1 top-1/2 -translate-y-1/2 hidden group-hover:flex group-focus-within:flex ${selectedId === block.id ? '[@media(hover:none)]:flex' : ''} items-center gap-0.5 p-0.5 rounded-md bg-white border border-slate-200 shadow-sm`}>
                           <button title="Move up" disabled={index === 0} className={action} onClick={run(() => onMove(index, 'up'))}><MoveUp size={13} /></button>
                           <button title="Move down" disabled={index === blocks.length - 1} className={action} onClick={run(() => onMove(index, 'down'))}><MoveDown size={13} /></button>
                           <button title="Duplicate" className={action} onClick={run(() => onDuplicate(block.id))}><Copy size={13} /></button>
@@ -2335,15 +2343,30 @@
           );
         };
 
+        // What the Editor and the Builder show before there are any blocks
+        const NoBlocks = ({ drag }) => (
+          <div className={`text-center py-20 px-4 border-2 border-dashed rounded-xl ${drag?.insertAt === 0 ? 'border-brand-500 bg-brand-50 text-brand-700' : 'border-slate-200 text-slate-400'}`}>
+            <p>No blocks added yet.</p>
+            <p className="text-sm">Select a type from the sidebar to start building.</p>
+          </div>
+        );
+
         // The live page in the middle of the Builder
         const BuilderCanvas = ({ blocks, drag, startDrag, selectedId, hoveredId, onHover, onSelect, onDuplicate, onRemove, onChange }) => {
           const [zoom, setZoom] = useState(1);
           const pageRef = useRef(null);
           const canvasRef = useRef(null);
 
-          // Keep the real 616px layout and shrink it when there is less room
+          const [fluid, setFluid] = useState(false);
+
+          // Keep the real 616px layout and shrink it when there is less room.
+          // Below 480px that text is too small to edit, so the page reflows like on a phone.
           useEffect(() => {
-            const observer = new ResizeObserver(([entry]) => setZoom(Math.min(entry.contentRect.width / 616, 1)));
+            const observer = new ResizeObserver(([entry]) => {
+              const width = entry.contentRect.width;
+              setFluid(width < 480);
+              setZoom(width < 480 ? 1 : Math.min(width / 616, 1));
+            });
             observer.observe(pageRef.current);
             return () => observer.disconnect();
           }, []);
@@ -2384,13 +2407,14 @@
           const tool = "p-1 rounded hover:bg-white/20";
           const run = (fn) => (e) => { e.stopPropagation(); fn(); };
           const atEnd = drag && drag.insertAt === blocks.length;
+          const empty = blocks.length === 0;
 
           return (
             <div className="flex-1 min-w-0 flex flex-col">
             <div
               ref={canvasRef}
               data-drop-scroll
-              className="flex-1 min-h-0 overflow-y-auto px-4 py-6 bg-slate-100"
+              className={`flex-1 min-h-0 overflow-y-auto ${empty ? 'p-3 sm:p-6' : 'px-2 sm:px-4 py-3 sm:py-6 bg-slate-100'}`}
               onClick={(e) => { if (!e.target.closest('[data-block]')) { onSelect(null); setPicked(null); } }}
               onFocus={trackField}
               onBlur={(e) => {
@@ -2399,9 +2423,9 @@
               }}
               onScroll={() => setPicked(null)}
             >
-              <div className="mx-auto w-full max-w-[680px] bg-white border border-slate-200 shadow-sm px-8 py-8">
+              <div className={`mx-auto w-full ${empty ? 'max-w-3xl' : 'max-w-[680px] bg-white border border-slate-200 shadow-sm px-4 sm:px-8 py-6 sm:py-8'}`}>
                 <div ref={pageRef}>
-                  <div data-drop-list className="w-[616px] mx-auto" style={{ zoom }}>
+                  <div data-drop-list className={fluid ? 'w-full' : 'w-[616px] mx-auto'} style={{ zoom }}>
                     {blocks.map((block, index) => {
                       const html = generateSingleBlockHTML(block);
                       const isDragged = drag?.from === index;
@@ -2441,18 +2465,20 @@
                     })}
                   </div>
                 </div>
-                {/* Always-visible drop target below the last block */}
-                <div className={`mt-6 py-8 flex flex-col items-center gap-2 text-sm border-2 border-dashed rounded-lg ${atEnd ? 'border-brand-500 bg-brand-50 text-brand-700' : 'border-slate-200 text-slate-400'}`}>
-                  <Plus size={20} />
-                  Drag a widget here
-                </div>
+                {empty ? <NoBlocks drag={drag} /> : (
+                  /* Always-visible drop target below the last block */
+                  <div className={`mt-6 py-8 flex flex-col items-center gap-2 text-sm border-2 border-dashed rounded-lg ${atEnd ? 'border-brand-500 bg-brand-50 text-brand-700' : 'border-slate-200 text-slate-400'}`}>
+                    <Plus size={20} />
+                    Drag a widget here
+                  </div>
+                )}
               </div>
               <div className="h-16" />
             </div>
               {field && field.isConnected && <TextToolbar field={field} area={canvasRef.current} onClose={() => setField(null)} />}
               {pickedImage && (
                 <div
-                  className="fixed z-40 w-72 max-h-[80vh] overflow-y-auto p-3 rounded-xl bg-white border border-slate-200 shadow-2xl"
+                  className="image-popover fixed z-40 w-72 max-h-[80vh] overflow-y-auto p-3 rounded-xl bg-white border border-slate-200 shadow-2xl"
                   style={{
                     left: Math.max(8, Math.min(picked.rect.left, window.innerWidth - 300)),
                     top: Math.max(8, Math.min(picked.rect.top + 12, window.innerHeight - 440)),
@@ -2524,7 +2550,9 @@
 
             const findList = () => {
               // Lists that are hidden at this screen width do not count
-              const lists = Array.from(document.querySelectorAll('[data-drop-list]')).filter(list => list.getClientRects().length);
+              const lists = Array.from(document.querySelectorAll('[data-drop-list]'))
+                .filter(list => list.getClientRects().length && getComputedStyle(list).visibility !== 'hidden')
+                .sort((a, b) => !!b.closest('[data-drawer-open]') - !!a.closest('[data-drawer-open]'));
               const covers = (list, checkY) => {
                 const r = scrollerOf(list).getBoundingClientRect();
                 return pointer.x >= r.left && pointer.x <= r.right && (!checkY || (pointer.y >= r.top && pointer.y <= r.bottom));
@@ -2635,7 +2663,7 @@
 
         function CodeCanyonGenerator() {
           const [blocks, setBlocks] = useState(DEFAULT_BLOCKS);
-          const [activeTab, setActiveTab] = useState('editor'); // 'editor', 'builder', 'preview', 'code'
+          const [activeTab, setActiveTab] = useState('builder'); // 'builder', 'editor', 'preview', 'code'
           const [copied, setCopied] = useState(false);
           const [tempCode, setTempCode] = useState(''); // For the Source Code editor
           const [previewModeIds, setPreviewModeIds] = useState({}); // Track which blocks are in preview mode
@@ -2651,13 +2679,22 @@
           // Selection shared by the canvas, the Structure list and the settings panel
           const [selectedId, setSelectedId] = useState(null);
           const [hoveredId, setHoveredId] = useState(null);
-          const [showNavigator, setShowNavigator] = useState(true);
+          // On narrower Builder screens the Structure list starts hidden to give the page room
+          const [showNavigator, setShowNavigator] = useState(() => window.innerWidth >= 1280);
+          const [panel, setPanel] = useState(null); // below 1024px: which drawer is open, 'blocks' or 'structure'
           const cardsRef = useRef(null);
 
           // Drag and Drop for the Editor and Builder views
           const { drag, startDrag } = useDragReorder(setBlocks, createBlock, (block) => setSelectedId(block.id));
 
           useEffect(() => reveal(cardsRef.current, selectedId), [selectedId]);
+
+          useEffect(() => {
+            if (!panel) return;
+            const onKey = (e) => { if (e.key === 'Escape') setPanel(null); };
+            window.addEventListener('keydown', onKey);
+            return () => window.removeEventListener('keydown', onKey);
+          }, [panel]);
 
           // Escape closes the Builder's settings panel (not while typing)
           useEffect(() => {
@@ -2798,20 +2835,42 @@
 
           const isBuilder = activeTab === 'builder';
           const selectedBlock = blocks.find(b => b.id === selectedId);
+          const hasStructure = activeTab === 'editor' || isBuilder;
+          // A block dragged out of the drawer needs the page, so the drawer slides away
+          const blocksOpen = panel === 'blocks' && !drag?.type;
+          const structureOpen = panel === 'structure' && hasStructure;
+          const drawer = (open, side) => `fixed inset-y-0 z-40 w-[min(20rem,86vw)] transition-[transform,visibility] duration-200 lg:static lg:visible lg:translate-x-0 lg:z-auto lg:shadow-none ${
+            side === 'left' ? 'left-0 border-r' : 'right-0 border-l'
+          } ${open ? 'translate-x-0 shadow-2xl' : `invisible ${side === 'left' ? '-translate-x-full' : 'translate-x-full'}`}`;
+          const openBlocks = () => {
+            if (isBuilder) setSelectedId(null); // show the widgets, not the last block's settings
+            setPanel('blocks');
+          };
+          const TABS = [
+            ['builder', 'Builder', 'Builder', LayoutIcon],
+            ['editor', 'Editor', 'Editor', FileText],
+            ['preview', 'Preview', 'Preview', Eye],
+            ['code', 'HTML Source', 'HTML', CodeIcon],
+          ];
           const navigatorProps = {
             blocks, drag, startDrag, selectedId, hoveredId,
             onHover: setHoveredId, onMove: moveBlock, onDuplicate: duplicateBlock, onRemove: removeBlock,
           };
 
           return (
-            <div className="min-h-screen bg-slate-50 font-sans text-slate-800 flex flex-col md:flex-row">
+            <div className="app-shell flex overflow-hidden bg-slate-50 font-sans text-slate-800">
+              {(blocksOpen || structureOpen) && <div className="fixed inset-0 z-30 bg-slate-900/40 lg:hidden" onClick={() => setPanel(null)} />}
+
               
 
               {/* Sidebar / Controls */}
-              <div className={`w-full shrink-0 bg-white border-r border-slate-200 flex flex-col h-auto md:h-screen sticky top-0 z-10 ${isBuilder ? 'md:w-80 xl:w-96' : 'md:w-64'}`}>
-                <div className="px-4 py-4 border-b border-slate-100">
-                  <img src="assets/envato-logo.webp" alt="Envato" className="h-8 w-auto" />
-                  <p className="text-xs text-slate-500 mt-2">CC Generator · Description Tool</p>
+              <div className={`shrink-0 bg-white border-slate-200 flex flex-col ${drawer(blocksOpen, 'left')} ${isBuilder ? 'lg:w-80 xl:w-96' : 'lg:w-60 xl:w-64'}`}>
+                <div className="flex items-start justify-between gap-2 px-4 py-3 lg:py-4 border-b border-slate-100">
+                  <div>
+                    <img src="assets/envato-logo.webp" alt="Envato" className="h-7 lg:h-8 w-auto" />
+                    <p className="text-xs text-slate-500 mt-2">CC Generator · Description Tool</p>
+                  </div>
+                  <button onClick={() => setPanel(null)} aria-label="Close" className="lg:hidden p-1.5 rounded text-slate-400 hover:bg-slate-100 hover:text-slate-700"><CloseIcon size={18} /></button>
                 </div>
 
                 {isBuilder && selectedBlock ? (
@@ -2839,55 +2898,52 @@
                   </div>
                 </div>
                 ) : (
-                <Palette tiles={isBuilder} onAdd={addBlock} startDrag={startDrag} />
+                <Palette tiles={isBuilder} onAdd={(type) => { addBlock(type); setPanel(null); }} startDrag={startDrag} />
                 )}
               </div>
 
               {/* Main Content Area */}
-              <div className="flex-1 min-w-0 flex flex-col h-screen overflow-hidden">
+              <div className="flex-1 min-w-0 flex flex-col overflow-hidden">
                 
-                {/* Header Tabs */}
-                <div className="bg-white border-b border-slate-200 px-6 py-4 flex justify-between items-center shrink-0">
-                  <div className="flex gap-1 bg-slate-100 p-1 rounded-lg">
-                    <button 
-                      onClick={() => setActiveTab('editor')}
-                      className={`px-4 py-1.5 rounded-md text-sm font-medium transition-all ${activeTab === 'editor' ? 'bg-white text-brand-600 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
-                    >
-                      Editor
+                {/* Header: one row on desktop; actions above full-width tabs on small screens */}
+                <div className="bg-white border-b border-slate-200 px-3 py-2 lg:px-4 lg:py-3 xl:px-6 flex flex-wrap items-center justify-between gap-2 shrink-0">
+                  <div className="order-1 flex items-center gap-2 lg:hidden">
+                    <button onClick={openBlocks} className="flex items-center gap-1.5 h-9 px-3 rounded-lg bg-brand-600 text-white text-sm font-semibold hover:bg-brand-700">
+                      <Plus size={16} /> Blocks
                     </button>
-                    <button 
-                      onClick={() => setActiveTab('builder')}
-                      className={`px-4 py-1.5 rounded-md text-sm font-medium transition-all ${activeTab === 'builder' ? 'bg-white text-brand-600 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
-                    >
-                      <span className="flex items-center gap-2"><LayoutIcon size={14}/> Builder</span>
-                    </button>
-                    <button 
-                      onClick={() => setActiveTab('preview')}
-                      className={`px-4 py-1.5 rounded-md text-sm font-medium transition-all ${activeTab === 'preview' ? 'bg-white text-brand-600 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
-                    >
-                      <span className="flex items-center gap-2"><Eye size={14}/> Preview</span>
-                    </button>
-                    <button 
-                      onClick={() => setActiveTab('code')}
-                      className={`px-4 py-1.5 rounded-md text-sm font-medium transition-all ${activeTab === 'code' ? 'bg-white text-brand-600 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
-                    >
-                      <span className="flex items-center gap-2"><CodeIcon size={14}/> HTML Source</span>
-                    </button>
+                    {hasStructure && (
+                      <button onClick={() => setPanel('structure')} title="Structure" aria-label="Structure" className="flex items-center justify-center w-9 h-9 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50">
+                        <List size={18} />
+                      </button>
+                    )}
+                  </div>
+                  <div className="order-3 lg:order-1 w-full lg:w-auto flex gap-1 bg-slate-100 p-1 rounded-lg">
+                    {TABS.map(([key, label, short, Icon]) => (
+                      <button
+                        key={key}
+                        onClick={() => setActiveTab(key)}
+                        className={`flex-1 lg:flex-none flex items-center justify-center gap-1.5 whitespace-nowrap px-2 xl:px-4 py-1.5 rounded-md text-xs sm:text-sm font-medium transition-all ${activeTab === key ? 'bg-white text-brand-600 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
+                      >
+                        <span className="hidden sm:inline-flex"><Icon size={14} /></span>
+                        <span className="sm:hidden">{short}</span>
+                        <span className="hidden sm:inline">{label}</span>
+                      </button>
+                    ))}
                   </div>
 
-                  <div className="flex items-center gap-3">
+                  <div className="order-2 flex items-center gap-2">
                       {/* Global Actions: Preview, Save, Reset */}
-                      <div className="flex items-center gap-2 bg-white border border-slate-200 p-1 rounded-lg shadow-sm">
+                      <div className="flex items-center gap-0.5 sm:gap-1 bg-white border border-slate-200 p-0.5 sm:p-1 rounded-lg shadow-sm">
                           {/* PREVIEW TOGGLE */}
                           <button 
-                              onClick={() => setActiveTab(activeTab === 'preview' ? 'editor' : 'preview')}
-                              className={`p-2 rounded-md transition-all ${activeTab === 'preview' ? 'text-brand-600 bg-brand-50' : 'text-slate-400 hover:text-slate-600 hover:bg-slate-50'}`}
-                              title={activeTab === 'preview' ? "Back to Editor" : "Preview Description"}
+                              onClick={() => setActiveTab(activeTab === 'preview' ? 'builder' : 'preview')}
+                              className={`hidden xl:block p-2 rounded-md transition-all ${activeTab === 'preview' ? 'text-brand-600 bg-brand-50' : 'text-slate-400 hover:text-slate-600 hover:bg-slate-50'}`}
+                              title={activeTab === 'preview' ? "Back to Builder" : "Preview Description"}
                           >
                               {activeTab === 'preview' ? <EyeOff size={18} /> : <Eye size={18} />}
                           </button>
 
-                          <div className="w-px h-4 bg-slate-200 mx-1"></div>
+                          <div className="hidden xl:block w-px h-4 bg-slate-200 mx-1"></div>
 
                           {/* SAVE STATUS */}
                           <div 
@@ -2909,7 +2965,7 @@
                       
                       {/* Contextual Actions (Code View) */}
                       {activeTab === 'code' && (
-                         <div className="flex gap-2 border-l border-slate-200 pl-3">
+                         <div className="flex gap-2 border-l border-slate-200 pl-2">
                              <button
                                onClick={handleApplyCode}
                                disabled={isUpdating || !hasChanges}
@@ -2949,24 +3005,26 @@
                 </div>
 
                 {/* Content Body */}
-                <div data-drop-scroll className="flex-1 overflow-y-auto p-6 bg-slate-50/50">
+                <div data-drop-scroll className="flex-1 min-h-0 overflow-y-auto p-3 sm:p-6 bg-slate-50/50">
                   
                   {/* EDITOR VIEW */}
                   {activeTab === 'editor' && (
-                    <div className="-m-6 h-[calc(100%+3rem)] flex">
-                    <div ref={cardsRef} data-cards data-drop-scroll className="flex-1 min-w-0 overflow-y-auto p-6">
+                    <div className="-m-3 sm:-m-6 h-[calc(100%+1.5rem)] sm:h-[calc(100%+3rem)] flex">
+                    <div ref={cardsRef} data-cards data-drop-scroll className="flex-1 min-w-0 overflow-y-auto p-3 sm:p-6">
                     <div data-drop-list className="max-w-3xl mx-auto space-y-4 pb-20">
-                      {blocks.length === 0 && (
-                        <div className={`text-center py-20 border-2 border-dashed rounded-xl ${drag?.insertAt === 0 ? 'border-brand-500 bg-brand-50 text-brand-700' : 'border-slate-200 text-slate-400'}`}>
-                          <p>No blocks added yet.</p>
-                          <p className="text-sm">Select a type from the sidebar to start building.</p>
-                        </div>
-                      )}
+                      {blocks.length === 0 && <NoBlocks drag={drag} />}
 
                       {blocks.map((block, index) => {
                          const isPreviewMode = previewModeIds[block.id];
                          return (
-                        <div key={block.id} data-block={block.id} className="draggable-item relative">
+                        <div
+                          key={block.id}
+                          data-block={block.id}
+                          className="draggable-item relative"
+                          // Working in a card highlights its row in the Structure list
+                          onPointerDownCapture={() => setSelectedId(block.id)}
+                          onFocusCapture={() => setSelectedId(block.id)}
+                        >
                           {/* Drop position line */}
                           {drag?.insertAt === index && (
                               <div className="drop-line absolute -top-2.5 left-0 right-0 h-1 rounded-full bg-brand-500 pointer-events-none" />
@@ -2979,10 +3037,10 @@
                         }`}>
                           {/* Block Header: drag it to move the card */}
                           <div
-                            className="bg-slate-50 px-4 py-2 border-b border-slate-100 flex justify-between items-center group/header cursor-grab select-none"
+                            className="bg-slate-50 px-3 sm:px-4 py-2 border-b border-slate-100 flex flex-wrap justify-between items-center gap-x-3 gap-y-1 group/header cursor-grab select-none"
                             onPointerDown={(e) => startDrag(e, index)}
                           >
-                            <div className="flex items-center gap-2 text-xs font-bold text-slate-500 uppercase tracking-wide flex-1 mr-4">
+                            <div className="flex items-center gap-2 text-xs font-bold text-slate-500 uppercase tracking-wide flex-1 min-w-[9rem]">
                               <div className="drag-handle touch-none -ml-1 text-slate-400" title="Drag to move">
                                   <GripVertical size={16} />
                               </div>
@@ -2993,12 +3051,12 @@
                                   value={block.name || ""}
                                   placeholder={getBlockLabel(block.type)}
                                   onChange={(e) => updateBlockName(block.id, e.target.value)}
-                                  className="bg-transparent border-none p-0 text-xs font-bold text-slate-500 uppercase tracking-wide w-48 min-w-0 focus:ring-0 cursor-text placeholder-slate-400 hover:text-slate-700 transition-colors"
+                                  className="card-name bg-transparent border-none p-0 text-xs font-bold text-slate-500 uppercase tracking-wide w-full max-w-[12rem] min-w-0 focus:ring-0 cursor-text placeholder-slate-400 hover:text-slate-700 transition-colors"
                               />
                             </div>
-                            <div className="flex items-center gap-2 shrink-0">
+                            <div className="flex items-center gap-2 shrink-0 ml-auto">
                                 {/* Actions Group (Move/Delete) + Separator - Only visible on hover */}
-                                <div className="flex items-center gap-1 opacity-100 md:opacity-0 group-hover:opacity-100 transition-opacity duration-200">
+                                <div className="flex items-center gap-1 opacity-100 lg:opacity-0 group-hover:opacity-100 [@media(hover:none)]:opacity-100 transition-opacity duration-200">
                                   <button 
                                     onClick={() => moveBlock(index, 'up')} 
                                     disabled={index === 0}
@@ -3053,7 +3111,7 @@
                           </div>
                           
                           {/* Block Content */}
-                          <div className="p-4">
+                          <div className="p-3 sm:p-4">
                             {isPreviewMode ? (
                                 <div className="cc-preview px-2 border border-dashed border-slate-200 rounded bg-white">
                                     <BlockPreview html={generateSingleBlockHTML(block)} />
@@ -3070,22 +3128,39 @@
                     </div>
                     <Navigator
                       {...navigatorProps}
-                      onSelect={(id) => { setSelectedId(id); reveal(cardsRef.current, id); }}
-                      className="hidden lg:flex w-64 xl:w-72 border-l"
+                      onSelect={(id) => { setSelectedId(id); reveal(cardsRef.current, id); setPanel(null); }}
+                      onClose={structureOpen ? () => setPanel(null) : undefined}
+                      drawerOpen={structureOpen}
+                      className={`${drawer(structureOpen, 'right')} lg:w-56 xl:w-72`}
                     />
                     </div>
                   )}
 
                   {/* BUILDER VIEW */}
                   {isBuilder && (
-                    <div className="-m-6 h-[calc(100%+3rem)] flex relative">
+                    <div className="-m-3 sm:-m-6 h-[calc(100%+1.5rem)] sm:h-[calc(100%+3rem)] flex relative">
                       <BuilderCanvas {...navigatorProps} onSelect={setSelectedId} onChange={updateBlock} />
-                      {showNavigator ? (
-                        <Navigator {...navigatorProps} onSelect={setSelectedId} onClose={() => setShowNavigator(false)} className="hidden lg:flex w-60 xl:w-72 border-l" />
-                      ) : (
+                      <Navigator
+                        {...navigatorProps}
+                        onSelect={(id) => { setSelectedId(id); setPanel(null); }}
+                        onClose={() => structureOpen ? setPanel(null) : setShowNavigator(false)}
+                        drawerOpen={structureOpen}
+                        className={`${drawer(structureOpen, 'right')} lg:w-60 xl:w-72 ${showNavigator ? '' : 'lg:hidden'}`}
+                      />
+                      {!showNavigator && (
                         <button onClick={() => setShowNavigator(true)} className="hidden lg:flex absolute top-3 right-5 z-30 items-center gap-2 px-3 py-1.5 bg-white border border-slate-200 rounded-md shadow text-xs font-semibold text-slate-600 hover:text-brand-700">
                           <List size={14} /> Structure
                         </button>
+                      )}
+                      {/* Small screens: the settings open on request, so the page stays free for typing */}
+                      {selectedBlock && !panel && !drag && (
+                        <div className="lg:hidden absolute inset-x-3 bottom-3 z-30 flex items-center gap-1 p-1.5 rounded-xl bg-white border border-slate-200 shadow-xl">
+                          <span className="flex-1 min-w-0 pl-2 text-sm font-semibold text-slate-700 truncate">{selectedBlock.name || getBlockLabel(selectedBlock.type)}</span>
+                          <button onClick={() => setPanel('blocks')} className="h-9 px-3 rounded-lg bg-brand-600 text-white text-sm font-semibold">Settings</button>
+                          <button title="Duplicate" onClick={() => duplicateBlock(selectedBlock.id)} className="w-9 h-9 flex items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100"><Copy size={16} /></button>
+                          <button title="Delete" onClick={() => removeBlock(selectedBlock.id)} className="w-9 h-9 flex items-center justify-center rounded-lg text-red-400 hover:bg-red-50"><Trash2 size={16} /></button>
+                          <button title="Deselect" onClick={() => setSelectedId(null)} className="w-9 h-9 flex items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100"><CloseIcon size={16} /></button>
+                        </div>
                       )}
                     </div>
                   )}
@@ -3108,8 +3183,8 @@
 
                   {/* CODE VIEW */}
                   {activeTab === 'code' && (
-                    <div className="-m-6 h-[calc(100%+3rem)] flex flex-col">
-                      <div className="bg-blue-50 text-blue-800 px-4 py-2 text-sm border-b border-blue-100 flex items-center gap-2">
+                    <div className="-m-3 sm:-m-6 h-[calc(100%+1.5rem)] sm:h-[calc(100%+3rem)] flex flex-col">
+                      <div className="bg-blue-50 text-blue-800 px-3 sm:px-4 py-2 text-xs sm:text-sm border-b border-blue-100 flex items-center gap-2">
                         <AlertCircle size={16} />
                         You can edit the HTML below. Click "Update Blocks" to reflect changes in the Editor and Preview.
                       </div>
