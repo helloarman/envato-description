@@ -18,9 +18,8 @@
     <style>
         /* Custom cursor for loading state */
         .cursor-wait { cursor: wait; }
-        /* Dragging styles */
-        .dragging { opacity: 0.5; }
-        .drag-over { border-top: 2px solid #f97316; }
+        /* Applied to <body> while a block is being dragged */
+        body.is-dragging, body.is-dragging * { cursor: grabbing !important; user-select: none !important; }
     </style>
 </head>
 <body class="bg-slate-50 text-slate-800">
@@ -1348,6 +1347,108 @@
             { id: '2', type: BlockTypes.DETAILS, data: { content: 'This is a description of your item. It is <strong>highly customizable</strong> and easy to use.' } }
         ];
 
+        // Pointer-based drag reordering. Native HTML5 drag and drop blocks the mouse
+        // wheel and barely auto-scrolls a nested container, so it is not used here.
+        function useDragReorder(setItems) {
+          const scrollRef = useRef(null); // the scrolling container
+          const listRef = useRef(null);   // the parent of the .draggable-item rows
+          const stopRef = useRef(null);
+          const [drag, setDrag] = useState(null);
+
+          useEffect(() => () => stopRef.current && stopRef.current(), []);
+
+          const startDrag = (e, from) => {
+            if (e.button !== 0 || stopRef.current) return;
+            if (e.target.closest('button, a, input, textarea, .cc-preview')) return;
+            // On touch screens only the grip drags, so swiping a row still scrolls
+            if (e.pointerType !== 'mouse' && !e.target.closest('.drag-handle')) return;
+
+            const rect = e.currentTarget.getBoundingClientRect();
+            const origin = { x: e.clientX, y: e.clientY };
+            const pointer = { ...origin };
+            let active = false;
+            let insertAt = from;
+            let frame;
+
+            const findInsertAt = () =>
+              Array.from(listRef.current.querySelectorAll('.draggable-item')).filter(row => {
+                const r = row.getBoundingClientRect();
+                return r.top + r.height / 2 < pointer.y;
+              }).length;
+
+            // Runs every frame, so the drop position also follows wheel scrolling
+            const tick = () => {
+              // On narrow screens the whole page scrolls instead of the container
+              const container = scrollRef.current;
+              const ownScroll = container.scrollHeight > container.clientHeight;
+              const scroller = ownScroll ? container : document.scrollingElement;
+              const box = ownScroll ? container.getBoundingClientRect() : { top: 0, bottom: window.innerHeight };
+              const edge = 80;
+              const above = box.top + edge - pointer.y;
+              const below = pointer.y - (box.bottom - edge);
+              if (above > 0) scroller.scrollTop -= Math.ceil(Math.min(above, edge) / 4);
+              if (below > 0) scroller.scrollTop += Math.ceil(Math.min(below, edge) / 4);
+
+              insertAt = findInsertAt();
+              setDrag({
+                from,
+                insertAt,
+                left: rect.left + pointer.x - origin.x,
+                top: rect.top + pointer.y - origin.y,
+                width: rect.width,
+              });
+              frame = requestAnimationFrame(tick);
+            };
+
+            const onMove = (ev) => {
+              pointer.x = ev.clientX;
+              pointer.y = ev.clientY;
+              if (!active && Math.hypot(pointer.x - origin.x, pointer.y - origin.y) > 4) {
+                active = true;
+                document.body.classList.add('is-dragging');
+                window.getSelection().removeAllRanges();
+                tick();
+              }
+            };
+
+            const stop = () => {
+              cancelAnimationFrame(frame);
+              window.removeEventListener('pointermove', onMove);
+              window.removeEventListener('pointerup', onUp);
+              window.removeEventListener('pointercancel', stop);
+              window.removeEventListener('keydown', onKey);
+              document.body.classList.remove('is-dragging');
+              stopRef.current = null;
+              setDrag(null);
+            };
+
+            const onUp = (ev) => {
+              pointer.y = ev.clientY;
+              insertAt = findInsertAt(); // the last frame may be behind the pointer
+              const to = insertAt > from ? insertAt - 1 : insertAt;
+              if (active && to !== from) {
+                setItems(items => {
+                  const next = [...items];
+                  const [moved] = next.splice(from, 1);
+                  next.splice(to, 0, moved);
+                  return next;
+                });
+              }
+              stop();
+            };
+
+            const onKey = (ev) => { if (ev.key === 'Escape') stop(); };
+
+            window.addEventListener('pointermove', onMove);
+            window.addEventListener('pointerup', onUp);
+            window.addEventListener('pointercancel', stop);
+            window.addEventListener('keydown', onKey);
+            stopRef.current = stop;
+          };
+
+          return { drag, startDrag, scrollRef, listRef };
+        }
+
         function CodeCanyonGenerator() {
           const [blocks, setBlocks] = useState(DEFAULT_BLOCKS);
           const [activeTab, setActiveTab] = useState('editor'); // 'editor', 'structure', 'preview', 'code'
@@ -1364,9 +1465,8 @@
           const [isSaving, setIsSaving] = useState(false);
           const [isLoaded, setIsLoaded] = useState(false);
 
-          // Drag and Drop states for Structure View
-          const dragItem = useRef();
-          const dragOverItem = useRef();
+          // Drag and Drop for Structure View
+          const { drag, startDrag, scrollRef, listRef } = useDragReorder(setBlocks);
 
           // --- Load from LocalStorage on Mount ---
           useEffect(() => {
@@ -1471,36 +1571,6 @@
             setExpandedIds(newExpanded);
           };
 
-          // Drag and Drop Handlers
-          const onDragStart = (e, position) => {
-            dragItem.current = position;
-            e.target.classList.add('dragging');
-          };
-
-          const onDragEnter = (e, position) => {
-            dragOverItem.current = position;
-            const listItems = document.querySelectorAll('.draggable-item');
-            listItems.forEach(item => item.classList.remove('drag-over'));
-            // Add visual cue
-            const currentItem = document.getElementById(`block-${position}`);
-            if(currentItem) currentItem.classList.add('drag-over');
-          };
-
-          const onDragEnd = (e) => {
-            e.target.classList.remove('dragging');
-            const listItems = document.querySelectorAll('.draggable-item');
-            listItems.forEach(item => item.classList.remove('drag-over'));
-
-            const newBlocks = [...blocks];
-            const dragItemContent = newBlocks[dragItem.current];
-            newBlocks.splice(dragItem.current, 1);
-            newBlocks.splice(dragOverItem.current, 0, dragItemContent);
-            
-            dragItem.current = null;
-            dragOverItem.current = null;
-            setBlocks(newBlocks);
-          };
-
           const generateHTML = (currentBlocks = blocks) => {
             let html = '';
             currentBlocks.forEach(block => {
@@ -1558,11 +1628,8 @@
               {/* Sidebar / Controls */}
               <div className="w-full md:w-64 bg-white border-r border-slate-200 flex flex-col h-auto md:h-screen sticky top-0 z-10">
                 <div className="p-5 border-b border-slate-100">
-                  <div className="flex items-center gap-2 text-orange-600 font-bold text-xl">
-                    <CodeIcon size={24} />
-                    <span>CC Generator</span>
-                  </div>
-                  <p className="text-xs text-slate-500 mt-1">Envato Description Tool</p>
+                  <img src="assets/envato-logo.webp" alt="Envato" className="h-8 w-auto" />
+                  <p className="text-xs text-slate-500 mt-2">CC Generator · Description Tool</p>
                 </div>
 
                 <div className="p-5 flex-1 overflow-y-auto">
@@ -1732,7 +1799,7 @@
                 </div>
 
                 {/* Content Body */}
-                <div className="flex-1 overflow-y-auto p-6 bg-slate-50/50">
+                <div ref={scrollRef} className="flex-1 overflow-y-auto p-6 bg-slate-50/50">
                   
                   {/* EDITOR VIEW */}
                   {activeTab === 'editor' && (
@@ -1883,7 +1950,7 @@
                             </h2>
                             <p className="text-sm text-slate-500 mb-6">Drag blocks to reorder them or use the up/down arrows.</p>
                             
-                            <div className="space-y-2">
+                            <div ref={listRef} className="space-y-2">
                                 {blocks.map((block, index) => {
                                     // Calculate Preview Text for this block
                                     const previewText = (() => {
@@ -1906,17 +1973,24 @@
                                     return (
                                     <div 
                                         key={block.id}
-                                        id={`block-${index}`}
-                                        className="draggable-item flex flex-col bg-slate-50 border border-slate-200 rounded-lg hover:border-orange-200 hover:shadow-sm transition-all cursor-move select-none"
-                                        draggable
-                                        onDragStart={(e) => onDragStart(e, index)}
-                                        onDragEnter={(e) => onDragEnter(e, index)}
-                                        onDragEnd={onDragEnd}
-                                        onDragOver={(e) => e.preventDefault()}
+                                        className={`draggable-item relative flex flex-col border rounded-lg transition-colors cursor-grab select-none ${
+                                            drag?.from === index
+                                                ? 'bg-orange-50 border-dashed border-orange-400 opacity-50'
+                                                : 'bg-slate-50 border-slate-200 hover:border-orange-200 hover:shadow-sm'
+                                        }`}
+                                        onPointerDown={(e) => startDrag(e, index)}
                                     >
+                                        {/* Drop position line */}
+                                        {drag?.insertAt === index && (
+                                            <div className="drop-line absolute -top-1.5 left-0 right-0 h-1 rounded-full bg-orange-500 pointer-events-none" />
+                                        )}
+                                        {drag?.insertAt === blocks.length && index === blocks.length - 1 && (
+                                            <div className="drop-line absolute -bottom-1.5 left-0 right-0 h-1 rounded-full bg-orange-500 pointer-events-none" />
+                                        )}
+
                                         {/* Main Row Content */}
                                         <div className="flex items-center gap-3 p-3">
-                                            <div className="text-slate-400 cursor-grab active:cursor-grabbing">
+                                            <div className="drag-handle text-slate-400 touch-none">
                                                 <GripVertical size={20} />
                                             </div>
                                             
@@ -1997,6 +2071,19 @@
                                 })}
                             </div>
                         </div>
+
+                        {/* Floating copy of the block being dragged */}
+                        {drag && blocks[drag.from] && (
+                            <div
+                                className="drag-ghost fixed z-50 flex items-center gap-3 p-3 bg-white border-2 border-orange-500 rounded-lg shadow-xl pointer-events-none"
+                                style={{ left: drag.left, top: drag.top, width: drag.width }}
+                            >
+                                <div className="text-orange-500"><GripVertical size={20} /></div>
+                                <div className="text-sm font-bold text-slate-700 capitalize truncate">
+                                    {blocks[drag.from].name || getBlockLabel(blocks[drag.from].type)}
+                                </div>
+                            </div>
+                        )}
                     </div>
                   )}
 
