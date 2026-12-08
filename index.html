@@ -7,6 +7,16 @@
     
     <!-- Load Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
+
+    <!-- Brand colour: CodeCanyon green (400), with darker shades so text and icons stay readable -->
+    <script>
+        tailwind.config = {
+            theme: { extend: { colors: { brand: {
+                50: '#f3f8ec', 100: '#e4efd5', 200: '#c9e0ab', 300: '#a8cc78',
+                400: '#82b440', 500: '#5f9023', 600: '#4e7a1a', 700: '#3e6214',
+            } } } }
+        };
+    </script>
     
     <!-- Load React and ReactDOM -->
     <script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
@@ -122,6 +132,132 @@
           }
         `;
 
+
+        // --- ITEM PAGE PREVIEW ---
+        // Values measured on a live CodeCanyon item page (616px description column)
+        const CC_ITEM_CSS = `
+          :host { display: block; padding: 15px 0 20px; font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; font-size: 16px; line-height: 24px; color: #545454; text-align: left; overflow-wrap: break-word; overflow-x: auto; }
+          h1, h2, h3 { font-weight: 400; margin: 30px 0 20px; padding: 0 0 10px; border-bottom: 1px solid #d4d4d4; }
+          h1 { font-size: 24px; line-height: 30px; margin-top: 0; }
+          h2 { font-size: 20px; line-height: 30px; }
+          h3 { font-size: 18px; line-height: 27px; }
+          h4 { font-size: 16px; line-height: 24px; margin: 30px 0 20px; }
+          p, ul, ol, table, blockquote, pre { margin: 0 0 20px; }
+          ul, ol { padding-left: 35px; }
+          ul ul, ul ol, ol ul, ol ol { margin: 0; }
+          a { color: #0084b4; text-decoration: none; }
+          a:hover { text-decoration: underline; }
+          img { max-width: 100%; height: auto; }
+          hr { border: 0; height: 1px; background: #e0e0e0; margin: 15px 0; }
+          blockquote { padding-left: 20px; color: #777; }
+          pre { padding: 0 0 0 4px; border: solid #d4d4d4; border-width: 1px 0; background: #f5f5f5; color: #333; font: 11px/19px Monaco, "Courier New", monospace; white-space: pre-wrap; }
+          code { font-size: 11px; color: #333; }
+        `;
+
+        // A shadow root keeps Tailwind's resets away from the description,
+        // so tags and attributes behave as they do on CodeCanyon.
+        const ItemDescription = ({ html }) => {
+          const hostRef = useRef(null);
+
+          useEffect(() => {
+            const root = hostRef.current.shadowRoot || hostRef.current.attachShadow({ mode: 'open' });
+            root.innerHTML = `<style>${CC_ITEM_CSS}</style>${html}`;
+            root.querySelectorAll('a[href]').forEach(a => {
+              a.target = '_blank';
+              a.rel = 'noopener noreferrer';
+            });
+          }, [html]);
+
+          return <div ref={hostRef} />;
+        };
+
+        // Placeholder shape for the parts of the item page this tool does not edit
+        const Bone = ({ className = "" }) => <div className={`rounded bg-slate-200/80 ${className}`} />;
+
+        const ItemPagePreview = ({ html }) => (
+          <div className="-m-6 min-h-full bg-white">
+            {/* Title area and page tabs */}
+            <div className="bg-[#fafafa] border-b border-[#e1e8ed] pt-6" aria-hidden="true">
+              <div className="flex justify-center px-6">
+                <div className="hidden 2xl:block w-20 shrink-0" />
+                <div className="w-[1004px] max-w-full">
+                  <Bone className="h-3 w-56 mb-4" />
+                  <Bone className="h-6 w-4/5 mb-6" />
+                  <div className="flex items-end gap-6">
+                    <div className="h-10 w-24 -mb-px flex items-center justify-center bg-white border border-[#e1e8ed] border-b-white rounded-t">
+                      <Bone className="h-3 w-16" />
+                    </div>
+                    <Bone className="h-3 w-16 mb-3.5" />
+                    <Bone className="h-3 w-20 mb-3.5" />
+                    <Bone className="h-3 w-14 mb-3.5" />
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex justify-center items-start px-6 pt-4 pb-20">
+              {/* Favourite / collection buttons */}
+              <div className="hidden 2xl:flex w-20 shrink-0 flex-col gap-4" aria-hidden="true">
+                <Bone className="h-10 w-10" />
+                <Bone className="h-10 w-10" />
+              </div>
+
+              <div className="flex justify-center xl:justify-between gap-[38px] w-[1004px] max-w-full">
+                <div className="w-[616px] max-w-full min-w-0 shrink-0">
+                  {/* Item preview image */}
+                  <div className="p-3 bg-[#fafafa] border border-[#e1e8ed] rounded" aria-hidden="true">
+                    <Bone className="w-full aspect-[2/1]" />
+                    <div className="flex justify-center gap-4 py-4">
+                      <Bone className="h-8 w-36" />
+                      <Bone className="h-8 w-36" />
+                    </div>
+                  </div>
+
+                  {/* Description: the real output */}
+                  {html
+                    ? <ItemDescription html={html} />
+                    : <p className="my-6 py-16 text-center text-sm text-slate-400 border-2 border-dashed border-slate-200 rounded">Your description appears here.</p>}
+                </div>
+
+                {/* Purchase and author column */}
+                <div className="hidden xl:flex min-w-0 w-[350px] flex-col gap-4" aria-hidden="true">
+                  <div className="p-6 border border-[#e1e8ed] rounded space-y-4">
+                    <div className="flex justify-between items-center pb-4 border-b border-[#e1e8ed]">
+                      <Bone className="h-4 w-32" />
+                      <Bone className="h-8 w-14" />
+                    </div>
+                    <Bone className="h-3 w-3/4" />
+                    <Bone className="h-3 w-1/2" />
+                    <Bone className="h-3 w-2/3" />
+                    <Bone className="h-8 w-full" />
+                    <Bone className="h-12 w-full" />
+                    <Bone className="h-3 w-4/5 mx-auto" />
+                  </div>
+                  <div className="p-4 bg-[#fafafa] border border-[#e1e8ed] rounded">
+                    <div className="flex gap-4 mb-4">
+                      <Bone className="h-20 w-20 shrink-0" />
+                      <div className="flex-1">
+                        <Bone className="h-4 w-28 mb-4" />
+                        <div className="flex gap-2">
+                          {[0, 1, 2, 3].map(i => <Bone key={i} className="h-8 w-8 !rounded-full" />)}
+                        </div>
+                      </div>
+                    </div>
+                    <Bone className="h-8 w-full" />
+                  </div>
+                  <div className="p-4 bg-[#fafafa] border border-[#e1e8ed] rounded space-y-4">
+                    <div className="flex justify-between">
+                      <Bone className="h-3 w-20" />
+                      <Bone className="h-3 w-28" />
+                    </div>
+                    <Bone className="h-3 w-32 mx-auto" />
+                  </div>
+                  <Bone className="h-3 w-48 mx-auto mt-2" />
+                </div>
+              </div>
+            </div>
+          </div>
+        );
 
         // --- HELPER FUNCTIONS ---
         
@@ -661,7 +797,7 @@
                 type="text"
                 value={data.text || ''}
                 onChange={(e) => onChange({ ...data, text: e.target.value })}
-                className="w-full px-3 py-2 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-orange-500"
+                className="w-full px-3 py-2 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-500"
                 placeholder="e.g., Main Features"
               />
             </div>
@@ -670,7 +806,7 @@
               <select
                 value={data.tag || 'h2'}
                 onChange={(e) => onChange({ ...data, tag: e.target.value })}
-                className="w-full px-3 py-2 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-orange-500"
+                className="w-full px-3 py-2 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-500"
               >
                 <option value="h1">Heading 1 (Page Title)</option>
                 <option value="h2">Heading 2 (Section Title)</option>
@@ -687,7 +823,7 @@
                 type="text"
                 value={data.text || ''}
                 onChange={(e) => onChange({ ...data, text: e.target.value })}
-                className="w-full px-3 py-2 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-orange-500"
+                className="w-full px-3 py-2 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-500"
                 placeholder="e.g., Key Features"
               />
             </div>
@@ -696,7 +832,7 @@
               <select
                 value={data.tag || 'h3'}
                 onChange={(e) => onChange({ ...data, tag: e.target.value })}
-                className="w-full px-3 py-2 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-orange-500"
+                className="w-full px-3 py-2 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-500"
               >
                 <option value="h3">Heading 3 (Default Sub)</option>
                 <option value="h4">Heading 4</option>
@@ -745,7 +881,7 @@
                                 type="text"
                                 value={title}
                                 onChange={(e) => onChange({ ...data, title: e.target.value })}
-                                className="w-full px-3 py-2 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-orange-500"
+                                className="w-full px-3 py-2 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-500"
                                 placeholder="e.g. Key Features"
                             />
                          </div>
@@ -754,13 +890,13 @@
                             <div className="flex bg-slate-100 p-1 rounded-md border border-slate-200">
                                 <button 
                                     onClick={() => onChange({ ...data, listType: 'ul' })}
-                                    className={`px-3 py-1 text-xs font-medium rounded ${listType === 'ul' ? 'bg-white shadow text-orange-600' : 'text-slate-500 hover:bg-slate-200'}`}
+                                    className={`px-3 py-1 text-xs font-medium rounded ${listType === 'ul' ? 'bg-white shadow text-brand-600' : 'text-slate-500 hover:bg-slate-200'}`}
                                 >
                                     Bullets
                                 </button>
                                 <button 
                                     onClick={() => onChange({ ...data, listType: 'ol' })}
-                                    className={`px-3 py-1 text-xs font-medium rounded ${listType === 'ol' ? 'bg-white shadow text-orange-600' : 'text-slate-500 hover:bg-slate-200'}`}
+                                    className={`px-3 py-1 text-xs font-medium rounded ${listType === 'ol' ? 'bg-white shadow text-brand-600' : 'text-slate-500 hover:bg-slate-200'}`}
                                 >
                                     Numbers
                                 </button>
@@ -776,7 +912,7 @@
                              </div>
                              <button 
                                 onClick={addItem}
-                                className="text-xs flex items-center gap-1 bg-orange-100 text-orange-700 px-3 py-1.5 rounded hover:bg-orange-200 font-medium"
+                                className="text-xs flex items-center gap-1 bg-brand-100 text-brand-700 px-3 py-1.5 rounded hover:bg-brand-200 font-medium"
                              >
                                 <Plus size={14} /> Add Item
                              </button>
@@ -793,7 +929,7 @@
                                         value={item}
                                         onChange={(e) => updateItem(index, e.target.value)}
                                         onFocus={() => setFocusedIndex(index)}
-                                        className="flex-1 px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-orange-500"
+                                        className="flex-1 px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-brand-500"
                                         placeholder={`List item ${index + 1}`}
                                     />
                                     {items.length > 1 && (
@@ -822,7 +958,7 @@
               <textarea
                 value={data.content || ''}
                 onChange={(e) => onChange({ ...data, content: e.target.value })}
-                className="w-full h-32 px-3 py-2 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-orange-500 font-mono text-sm"
+                className="w-full h-32 px-3 py-2 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-500 font-mono text-sm"
                 placeholder="Type your details here. Use HTML tags for bolding or lists if needed, or just write paragraphs."
               />
               <div className="flex gap-2 text-xs">
@@ -886,7 +1022,7 @@
                                 type="text"
                                 value={data.title || ''}
                                 onChange={(e) => onChange({ ...data, title: e.target.value })}
-                                className="w-full px-3 py-2 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-orange-500"
+                                className="w-full px-3 py-2 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-500"
                                 placeholder="e.g. Demo Credentials"
                             />
                         </div>
@@ -896,7 +1032,7 @@
                                 type="text"
                                 value={data.description || ''}
                                 onChange={(e) => onChange({ ...data, description: e.target.value })}
-                                className="w-full px-3 py-2 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-orange-500"
+                                className="w-full px-3 py-2 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-500"
                                 placeholder="Use these details to login..."
                             />
                         </div>
@@ -906,7 +1042,7 @@
                                 type="text"
                                 value={data.loginUrl || ''}
                                 onChange={(e) => onChange({ ...data, loginUrl: e.target.value })}
-                                className="w-full px-3 py-2 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-orange-500"
+                                className="w-full px-3 py-2 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-500"
                                 placeholder="https://your-demo-url.com/login"
                             />
                         </div>
@@ -917,7 +1053,7 @@
                              <label className="text-sm font-medium text-slate-700">Credentials List</label>
                              <button 
                               onClick={addCred}
-                              className="text-xs flex items-center gap-1 bg-orange-100 text-orange-700 px-3 py-1.5 rounded hover:bg-orange-200 font-medium"
+                              className="text-xs flex items-center gap-1 bg-brand-100 text-brand-700 px-3 py-1.5 rounded hover:bg-brand-200 font-medium"
                             >
                               <Plus size={14} /> Add Row
                             </button>
@@ -939,7 +1075,7 @@
                                             value={cred.role}
                                             onChange={(e) => updateCred(index, 'role', e.target.value)}
                                             placeholder="Admin"
-                                            className="w-full px-2 py-1.5 border border-slate-300 rounded text-sm focus:outline-none focus:ring-1 focus:ring-orange-500"
+                                            className="w-full px-2 py-1.5 border border-slate-300 rounded text-sm focus:outline-none focus:ring-1 focus:ring-brand-500"
                                         />
                                     </div>
                                     <div className="col-span-4">
@@ -948,7 +1084,7 @@
                                             value={cred.email}
                                             onChange={(e) => updateCred(index, 'email', e.target.value)}
                                             placeholder="admin@test.com"
-                                            className="w-full px-2 py-1.5 border border-slate-300 rounded text-sm focus:outline-none focus:ring-1 focus:ring-orange-500"
+                                            className="w-full px-2 py-1.5 border border-slate-300 rounded text-sm focus:outline-none focus:ring-1 focus:ring-brand-500"
                                         />
                                     </div>
                                     <div className="col-span-3 flex gap-2">
@@ -957,7 +1093,7 @@
                                             value={cred.password}
                                             onChange={(e) => updateCred(index, 'password', e.target.value)}
                                             placeholder="123456"
-                                            className="w-full px-2 py-1.5 border border-slate-300 rounded text-sm focus:outline-none focus:ring-1 focus:ring-orange-500"
+                                            className="w-full px-2 py-1.5 border border-slate-300 rounded text-sm focus:outline-none focus:ring-1 focus:ring-brand-500"
                                         />
                                         {credentials.length > 1 && (
                                             <button 
@@ -984,7 +1120,7 @@
                 type="text"
                 value={data.url || ''}
                 onChange={(e) => onChange({ ...data, url: e.target.value })}
-                className="w-full px-3 py-2 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-orange-500"
+                className="w-full px-3 py-2 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-500"
                 placeholder="https://your-server.com/banner.jpg"
               />
               <p className="text-xs text-slate-500 mt-1">Must be a direct link to an image (JPG, PNG, GIF).</p>
@@ -995,7 +1131,7 @@
                 type="text"
                 value={data.alt || ''}
                 onChange={(e) => onChange({ ...data, alt: e.target.value })}
-                className="w-full px-3 py-2 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-orange-500"
+                className="w-full px-3 py-2 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-500"
                 placeholder="Description of image for SEO"
               />
             </div>
@@ -1005,7 +1141,7 @@
                 type="text"
                 value={data.link || ''}
                 onChange={(e) => onChange({ ...data, link: e.target.value })}
-                className="w-full px-3 py-2 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-orange-500"
+                className="w-full px-3 py-2 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-500"
                 placeholder="https://example.com"
               />
             </div>
@@ -1036,7 +1172,7 @@
                  <label className="text-sm font-medium text-slate-700">Images in Row (Table Layout)</label>
                  <button 
                   onClick={addImage}
-                  className="text-xs flex items-center gap-1 bg-orange-100 text-orange-700 px-3 py-1.5 rounded hover:bg-orange-200 font-medium"
+                  className="text-xs flex items-center gap-1 bg-brand-100 text-brand-700 px-3 py-1.5 rounded hover:bg-brand-200 font-medium"
                 >
                   <Plus size={14} /> Add Image
                 </button>
@@ -1059,7 +1195,7 @@
                                 type="text"
                                 value={img.url}
                                 onChange={(e) => updateImage(index, 'url', e.target.value)}
-                                className="w-full px-2 py-1.5 border border-slate-300 rounded text-sm focus:outline-none focus:ring-1 focus:ring-orange-500"
+                                className="w-full px-2 py-1.5 border border-slate-300 rounded text-sm focus:outline-none focus:ring-1 focus:ring-brand-500"
                                 placeholder="https://..."
                             />
                         </div>
@@ -1069,7 +1205,7 @@
                                 type="text"
                                 value={img.alt}
                                 onChange={(e) => updateImage(index, 'alt', e.target.value)}
-                                className="w-full px-2 py-1.5 border border-slate-300 rounded text-sm focus:outline-none focus:ring-1 focus:ring-orange-500"
+                                className="w-full px-2 py-1.5 border border-slate-300 rounded text-sm focus:outline-none focus:ring-1 focus:ring-brand-500"
                                 placeholder="Image description"
                             />
                         </div>
@@ -1079,7 +1215,7 @@
                                 type="text"
                                 value={img.link || ''}
                                 onChange={(e) => updateImage(index, 'link', e.target.value)}
-                                className="w-full px-2 py-1.5 border border-slate-300 rounded text-sm focus:outline-none focus:ring-1 focus:ring-orange-500"
+                                className="w-full px-2 py-1.5 border border-slate-300 rounded text-sm focus:outline-none focus:ring-1 focus:ring-brand-500"
                                 placeholder="https://..."
                             />
                         </div>
@@ -1128,10 +1264,10 @@
           return (
             <div className="space-y-3 overflow-x-auto">
               <div className="flex gap-2 mb-2">
-                <button onClick={addRow} className="flex items-center gap-1 text-xs bg-orange-100 text-orange-700 px-2 py-1 rounded hover:bg-orange-200">
+                <button onClick={addRow} className="flex items-center gap-1 text-xs bg-brand-100 text-brand-700 px-2 py-1 rounded hover:bg-brand-200">
                   <Plus size={12} /> Add Row
                 </button>
-                <button onClick={addColumn} className="flex items-center gap-1 text-xs bg-orange-100 text-orange-700 px-2 py-1 rounded hover:bg-orange-200">
+                <button onClick={addColumn} className="flex items-center gap-1 text-xs bg-brand-100 text-brand-700 px-2 py-1 rounded hover:bg-brand-200">
                   <Plus size={12} /> Add Column
                 </button>
               </div>
@@ -1160,7 +1296,7 @@
                           type="text"
                           value={cell}
                           onChange={(e) => updateCell(rowIndex, colIndex, e.target.value)}
-                          className={`w-full p-1 focus:outline-none focus:bg-orange-50 ${rowIndex === 0 ? 'font-bold bg-slate-50' : ''}`}
+                          className={`w-full p-1 focus:outline-none focus:bg-brand-50 ${rowIndex === 0 ? 'font-bold bg-slate-50' : ''}`}
                           placeholder={rowIndex === 0 ? "Header" : "Data"}
                         />
                       </td>
@@ -1206,7 +1342,7 @@
                  <label className="text-sm font-medium text-slate-700">Versions</label>
                  <button 
                   onClick={addLog}
-                  className="text-xs flex items-center gap-1 bg-orange-100 text-orange-700 px-3 py-1.5 rounded hover:bg-orange-200 font-medium"
+                  className="text-xs flex items-center gap-1 bg-brand-100 text-brand-700 px-3 py-1.5 rounded hover:bg-brand-200 font-medium"
                 >
                   <Plus size={14} /> Add Version
                 </button>
@@ -1230,7 +1366,7 @@
                           value={log.version}
                           onChange={(e) => updateLog(index, 'version', e.target.value)}
                           placeholder="2.0.0"
-                          className="w-full px-2 py-1.5 border border-slate-300 rounded text-sm focus:ring-1 focus:ring-orange-500 focus:outline-none"
+                          className="w-full px-2 py-1.5 border border-slate-300 rounded text-sm focus:ring-1 focus:ring-brand-500 focus:outline-none"
                         />
                       </div>
                       <div>
@@ -1240,7 +1376,7 @@
                           value={log.date}
                           onChange={(e) => updateLog(index, 'date', e.target.value)}
                           placeholder="CodeCanyon Release Update"
-                          className="w-full px-2 py-1.5 border border-slate-300 rounded text-sm focus:ring-1 focus:ring-orange-500 focus:outline-none"
+                          className="w-full px-2 py-1.5 border border-slate-300 rounded text-sm focus:ring-1 focus:ring-brand-500 focus:outline-none"
                         />
                       </div>
                     </div>
@@ -1250,7 +1386,7 @@
                         value={log.changes}
                         onChange={(e) => updateLog(index, 'changes', e.target.value)}
                         placeholder="### Security & Configuration&#10;- Removed hardcoded API URL&#10;- Enhanced security"
-                        className="w-full px-3 py-2 border border-slate-300 rounded text-sm h-48 font-mono focus:ring-1 focus:ring-orange-500 focus:outline-none"
+                        className="w-full px-3 py-2 border border-slate-300 rounded text-sm h-48 font-mono focus:ring-1 focus:ring-brand-500 focus:outline-none"
                       />
                     </div>
                   </div>
@@ -1635,48 +1771,48 @@
                 <div className="p-5 flex-1 overflow-y-auto">
                   <h3 className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-3">Add Blocks</h3>
                   <div className="grid grid-cols-1 gap-2">
-                    <button onClick={() => addBlock(BlockTypes.TITLE)} className="flex items-center gap-3 px-4 py-3 bg-slate-50 hover:bg-orange-50 text-slate-700 hover:text-orange-700 rounded-lg border border-slate-200 transition-colors text-left">
+                    <button onClick={() => addBlock(BlockTypes.TITLE)} className="flex items-center gap-3 px-4 py-3 bg-slate-50 hover:bg-brand-50 text-slate-700 hover:text-brand-700 rounded-lg border border-slate-200 transition-colors text-left">
                       <TypeIcon size={18} />
                       <span className="text-sm font-medium">Title / Heading</span>
                     </button>
-                    <button onClick={() => addBlock(BlockTypes.SUBHEADING)} className="flex items-center gap-3 px-4 py-3 bg-slate-50 hover:bg-orange-50 text-slate-700 hover:text-orange-700 rounded-lg border border-slate-200 transition-colors text-left">
+                    <button onClick={() => addBlock(BlockTypes.SUBHEADING)} className="flex items-center gap-3 px-4 py-3 bg-slate-50 hover:bg-brand-50 text-slate-700 hover:text-brand-700 rounded-lg border border-slate-200 transition-colors text-left">
                       <HeadingIcon size={18} />
                       <span className="text-sm font-medium">Sub Heading</span>
                     </button>
-                    <button onClick={() => addBlock(BlockTypes.DETAILS)} className="flex items-center gap-3 px-4 py-3 bg-slate-50 hover:bg-orange-50 text-slate-700 hover:text-orange-700 rounded-lg border border-slate-200 transition-colors text-left">
+                    <button onClick={() => addBlock(BlockTypes.DETAILS)} className="flex items-center gap-3 px-4 py-3 bg-slate-50 hover:bg-brand-50 text-slate-700 hover:text-brand-700 rounded-lg border border-slate-200 transition-colors text-left">
                       <FileText size={18} />
                       <span className="text-sm font-medium">Details / HTML</span>
                     </button>
-                    <button onClick={() => addBlock(BlockTypes.IMAGE)} className="flex items-center gap-3 px-4 py-3 bg-slate-50 hover:bg-orange-50 text-slate-700 hover:text-orange-700 rounded-lg border border-slate-200 transition-colors text-left">
+                    <button onClick={() => addBlock(BlockTypes.IMAGE)} className="flex items-center gap-3 px-4 py-3 bg-slate-50 hover:bg-brand-50 text-slate-700 hover:text-brand-700 rounded-lg border border-slate-200 transition-colors text-left">
                       <ImageIcon size={18} />
                       <span className="text-sm font-medium">Image</span>
                     </button>
-                    <button onClick={() => addBlock(BlockTypes.IMAGE_ROW)} className="flex items-center gap-3 px-4 py-3 bg-slate-50 hover:bg-orange-50 text-slate-700 hover:text-orange-700 rounded-lg border border-slate-200 transition-colors text-left">
+                    <button onClick={() => addBlock(BlockTypes.IMAGE_ROW)} className="flex items-center gap-3 px-4 py-3 bg-slate-50 hover:bg-brand-50 text-slate-700 hover:text-brand-700 rounded-lg border border-slate-200 transition-colors text-left">
                       <Images size={18} />
                       <span className="text-sm font-medium">Multi-Image Row</span>
                     </button>
-                    <button onClick={() => addBlock(BlockTypes.TABLE)} className="flex items-center gap-3 px-4 py-3 bg-slate-50 hover:bg-orange-50 text-slate-700 hover:text-orange-700 rounded-lg border border-slate-200 transition-colors text-left">
+                    <button onClick={() => addBlock(BlockTypes.TABLE)} className="flex items-center gap-3 px-4 py-3 bg-slate-50 hover:bg-brand-50 text-slate-700 hover:text-brand-700 rounded-lg border border-slate-200 transition-colors text-left">
                       <TableIcon size={18} />
                       <span className="text-sm font-medium">Data Table</span>
                     </button>
-                    <button onClick={() => addBlock(BlockTypes.LIST)} className="flex items-center gap-3 px-4 py-3 bg-slate-50 hover:bg-orange-50 text-slate-700 hover:text-orange-700 rounded-lg border border-slate-200 transition-colors text-left">
+                    <button onClick={() => addBlock(BlockTypes.LIST)} className="flex items-center gap-3 px-4 py-3 bg-slate-50 hover:bg-brand-50 text-slate-700 hover:text-brand-700 rounded-lg border border-slate-200 transition-colors text-left">
                       <List size={18} />
                       <span className="text-sm font-medium">List</span>
                     </button>
-                    <button onClick={() => addBlock(BlockTypes.LOG)} className="flex items-center gap-3 px-4 py-3 bg-slate-50 hover:bg-orange-50 text-slate-700 hover:text-orange-700 rounded-lg border border-slate-200 transition-colors text-left">
+                    <button onClick={() => addBlock(BlockTypes.LOG)} className="flex items-center gap-3 px-4 py-3 bg-slate-50 hover:bg-brand-50 text-slate-700 hover:text-brand-700 rounded-lg border border-slate-200 transition-colors text-left">
                       <History size={18} />
                       <span className="text-sm font-medium">Change Log</span>
                     </button>
-                    <button onClick={() => addBlock(BlockTypes.CREDENTIALS)} className="flex items-center gap-3 px-4 py-3 bg-slate-50 hover:bg-orange-50 text-slate-700 hover:text-orange-700 rounded-lg border border-slate-200 transition-colors text-left">
+                    <button onClick={() => addBlock(BlockTypes.CREDENTIALS)} className="flex items-center gap-3 px-4 py-3 bg-slate-50 hover:bg-brand-50 text-slate-700 hover:text-brand-700 rounded-lg border border-slate-200 transition-colors text-left">
                       <Lock size={18} />
                       <span className="text-sm font-medium">Credentials</span>
                     </button>
                     {/* NEW GROUP BUTTON */}
-                    <button onClick={() => addBlock(BlockTypes.GROUP)} className="flex items-center gap-3 px-4 py-3 bg-slate-50 hover:bg-orange-50 text-slate-700 hover:text-orange-700 rounded-lg border border-slate-200 transition-colors text-left">
+                    <button onClick={() => addBlock(BlockTypes.GROUP)} className="flex items-center gap-3 px-4 py-3 bg-slate-50 hover:bg-brand-50 text-slate-700 hover:text-brand-700 rounded-lg border border-slate-200 transition-colors text-left">
                       <Folder size={18} />
                       <span className="text-sm font-medium">Group Block</span>
                     </button>
-                    <button onClick={() => addBlock(BlockTypes.BREAK_LINE)} className="flex items-center gap-3 px-4 py-3 bg-slate-50 hover:bg-orange-50 text-slate-700 hover:text-orange-700 rounded-lg border border-slate-200 transition-colors text-left">
+                    <button onClick={() => addBlock(BlockTypes.BREAK_LINE)} className="flex items-center gap-3 px-4 py-3 bg-slate-50 hover:bg-brand-50 text-slate-700 hover:text-brand-700 rounded-lg border border-slate-200 transition-colors text-left">
                       <Minus size={18} />
                       <span className="text-sm font-medium">Break Line</span>
                     </button>
@@ -1700,26 +1836,26 @@
                   <div className="flex gap-1 bg-slate-100 p-1 rounded-lg">
                     <button 
                       onClick={() => setActiveTab('editor')}
-                      className={`px-4 py-1.5 rounded-md text-sm font-medium transition-all ${activeTab === 'editor' ? 'bg-white text-orange-600 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
+                      className={`px-4 py-1.5 rounded-md text-sm font-medium transition-all ${activeTab === 'editor' ? 'bg-white text-brand-600 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
                     >
                       Editor
                     </button>
                     {/* NEW STRUCTURE TAB */}
                     <button 
                       onClick={() => setActiveTab('structure')}
-                      className={`px-4 py-1.5 rounded-md text-sm font-medium transition-all ${activeTab === 'structure' ? 'bg-white text-orange-600 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
+                      className={`px-4 py-1.5 rounded-md text-sm font-medium transition-all ${activeTab === 'structure' ? 'bg-white text-brand-600 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
                     >
                       <span className="flex items-center gap-2"><List size={14}/> Structure</span>
                     </button>
                     <button 
                       onClick={() => setActiveTab('preview')}
-                      className={`px-4 py-1.5 rounded-md text-sm font-medium transition-all ${activeTab === 'preview' ? 'bg-white text-orange-600 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
+                      className={`px-4 py-1.5 rounded-md text-sm font-medium transition-all ${activeTab === 'preview' ? 'bg-white text-brand-600 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
                     >
                       <span className="flex items-center gap-2"><Eye size={14}/> Preview</span>
                     </button>
                     <button 
                       onClick={() => setActiveTab('code')}
-                      className={`px-4 py-1.5 rounded-md text-sm font-medium transition-all ${activeTab === 'code' ? 'bg-white text-orange-600 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
+                      className={`px-4 py-1.5 rounded-md text-sm font-medium transition-all ${activeTab === 'code' ? 'bg-white text-brand-600 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
                     >
                       <span className="flex items-center gap-2"><CodeIcon size={14}/> HTML Source</span>
                     </button>
@@ -1731,7 +1867,7 @@
                           {/* PREVIEW TOGGLE */}
                           <button 
                               onClick={() => setActiveTab(activeTab === 'preview' ? 'editor' : 'preview')}
-                              className={`p-2 rounded-md transition-all ${activeTab === 'preview' ? 'text-orange-600 bg-orange-50' : 'text-slate-400 hover:text-slate-600 hover:bg-slate-50'}`}
+                              className={`p-2 rounded-md transition-all ${activeTab === 'preview' ? 'text-brand-600 bg-brand-50' : 'text-slate-400 hover:text-slate-600 hover:bg-slate-50'}`}
                               title={activeTab === 'preview' ? "Back to Editor" : "Preview Description"}
                           >
                               {activeTab === 'preview' ? <EyeOff size={18} /> : <Eye size={18} />}
@@ -1741,7 +1877,7 @@
 
                           {/* SAVE STATUS */}
                           <div 
-                              className={`p-2 rounded-md transition-all cursor-help ${isSaving ? 'text-orange-500' : 'text-green-500'}`}
+                              className={`p-2 rounded-md transition-all cursor-help ${isSaving ? 'text-brand-500' : 'text-green-500'}`}
                               title={isSaving ? "Saving..." : "Auto Saved to LocalStorage"}
                           >
                              {isSaving ? <Loader2 size={18} className="animate-spin" /> : <CloudCheck size={18} />}
@@ -1788,7 +1924,7 @@
                              </button>
                              <button 
                                onClick={copyToClipboard}
-                               className={`flex items-center gap-2 p-2 rounded-lg text-sm font-medium transition-colors ${copied ? 'bg-green-100 text-green-700' : 'bg-orange-600 text-white hover:bg-orange-700'}`}
+                               className={`flex items-center gap-2 p-2 rounded-lg text-sm font-medium transition-colors ${copied ? 'bg-green-100 text-green-700' : 'bg-brand-600 text-white hover:bg-brand-700'}`}
                                title="Copy HTML to Clipboard"
                              >
                                {copied ? <Check size={18} /> : <Copy size={18} />}
@@ -1975,17 +2111,17 @@
                                         key={block.id}
                                         className={`draggable-item relative flex flex-col border rounded-lg transition-colors cursor-grab select-none ${
                                             drag?.from === index
-                                                ? 'bg-orange-50 border-dashed border-orange-400 opacity-50'
-                                                : 'bg-slate-50 border-slate-200 hover:border-orange-200 hover:shadow-sm'
+                                                ? 'bg-brand-50 border-dashed border-brand-400 opacity-50'
+                                                : 'bg-slate-50 border-slate-200 hover:border-brand-200 hover:shadow-sm'
                                         }`}
                                         onPointerDown={(e) => startDrag(e, index)}
                                     >
                                         {/* Drop position line */}
                                         {drag?.insertAt === index && (
-                                            <div className="drop-line absolute -top-1.5 left-0 right-0 h-1 rounded-full bg-orange-500 pointer-events-none" />
+                                            <div className="drop-line absolute -top-1.5 left-0 right-0 h-1 rounded-full bg-brand-500 pointer-events-none" />
                                         )}
                                         {drag?.insertAt === blocks.length && index === blocks.length - 1 && (
-                                            <div className="drop-line absolute -bottom-1.5 left-0 right-0 h-1 rounded-full bg-orange-500 pointer-events-none" />
+                                            <div className="drop-line absolute -bottom-1.5 left-0 right-0 h-1 rounded-full bg-brand-500 pointer-events-none" />
                                         )}
 
                                         {/* Main Row Content */}
@@ -2028,7 +2164,7 @@
                                                         e.stopPropagation(); // Prevent drag start if clicking button
                                                         toggleExpand(block.id);
                                                     }}
-                                                    className={`p-1.5 rounded transition-colors ${isExpanded ? 'text-orange-600 bg-orange-50' : 'text-slate-400 hover:bg-white hover:text-slate-700'}`}
+                                                    className={`p-1.5 rounded transition-colors ${isExpanded ? 'text-brand-600 bg-brand-50' : 'text-slate-400 hover:bg-white hover:text-slate-700'}`}
                                                     title={isExpanded ? "Collapse Content" : "Preview Content"}
                                                 >
                                                     {isExpanded ? <EyeOff size={16} /> : <Eye size={16} />}
@@ -2075,10 +2211,10 @@
                         {/* Floating copy of the block being dragged */}
                         {drag && blocks[drag.from] && (
                             <div
-                                className="drag-ghost fixed z-50 flex items-center gap-3 p-3 bg-white border-2 border-orange-500 rounded-lg shadow-xl pointer-events-none"
+                                className="drag-ghost fixed z-50 flex items-center gap-3 p-3 bg-white border-2 border-brand-500 rounded-lg shadow-xl pointer-events-none"
                                 style={{ left: drag.left, top: drag.top, width: drag.width }}
                             >
-                                <div className="text-orange-500"><GripVertical size={20} /></div>
+                                <div className="text-brand-500"><GripVertical size={20} /></div>
                                 <div className="text-sm font-bold text-slate-700 capitalize truncate">
                                     {blocks[drag.from].name || getBlockLabel(blocks[drag.from].type)}
                                 </div>
@@ -2088,22 +2224,7 @@
                   )}
 
                   {/* PREVIEW VIEW */}
-                  {activeTab === 'preview' && (
-                    <div className="max-w-3xl mx-auto bg-white shadow-sm border border-slate-200 rounded-xl min-h-[500px] overflow-hidden">
-                      {/* Fake CodeCanyon Header for context */}
-                      <div className="bg-[#262626] px-6 py-4 border-b border-gray-200">
-                        <div className="h-4 w-32 bg-gray-600 rounded opacity-50"></div>
-                      </div>
-                      
-                      <div className="p-8">
-                        {/* Emulate CodeCanyon Basic Styling */}
-                        <div 
-                          className="cc-preview"
-                          dangerouslySetInnerHTML={{ __html: generateHTML() }}
-                        />
-                      </div>
-                    </div>
-                  )}
+                  {activeTab === 'preview' && <ItemPagePreview html={generateHTML()} />}
 
                   {/* CODE VIEW */}
                   {activeTab === 'code' && (
