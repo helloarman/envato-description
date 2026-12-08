@@ -42,10 +42,23 @@
         .code-editor .CodeMirror { height: 100%; font: 13px/1.6 Consolas, "Cascadia Mono", Menlo, monospace; }
         .code-editor .CodeMirror-lines { padding: 10px 0; }
         .code-editor .CodeMirror-line { padding: 0 12px; }
-        .code-editor .CodeMirror-linenumber { padding: 0 8px 0 12px; color: #94a3b8; }
-        .code-editor .CodeMirror-gutters { background: #f8fafc; border-right: 1px solid #e2e8f0; }
-        .code-editor .CodeMirror-activeline-background { background: #f3f8ec; }
-        .code-editor .CodeMirror-matchingtag { background: rgba(130, 180, 64, 0.3); }
+        .code-editor .CodeMirror-linenumber { padding: 0 8px 0 12px; }
+        /* Dracula (official palette) */
+        .cm-s-dracula.CodeMirror, .cm-s-dracula .CodeMirror-gutters { background: #282a36; color: #f8f8f2; border: none; }
+        .cm-s-dracula .CodeMirror-linenumber { color: #6272a4; }
+        .cm-s-dracula .CodeMirror-cursor { border-left: 2px solid #f8f8f2; }
+        .cm-s-dracula .CodeMirror-selected, .cm-s-dracula.CodeMirror-focused .CodeMirror-selected { background: #44475a; }
+        .cm-s-dracula .CodeMirror-activeline-background { background: rgba(68, 71, 90, 0.5); }
+        .cm-s-dracula .CodeMirror-matchingtag { background: rgba(98, 114, 164, 0.4); }
+        .cm-s-dracula .cm-tag { color: #ff79c6; }
+        .cm-s-dracula .cm-bracket { color: #f8f8f2; }
+        .cm-s-dracula .cm-attribute { color: #50fa7b; font-style: italic; }
+        .cm-s-dracula .cm-string { color: #f1fa8c; }
+        .cm-s-dracula .cm-comment { color: #6272a4; }
+        .cm-s-dracula .cm-atom { color: #bd93f9; }
+        .cm-s-dracula .cm-meta { color: #8be9fd; }
+        .cm-s-dracula .cm-error { color: #ff5555; }
+        .cm-s-dracula .CodeMirror-dialog { background: #21222c; color: #f8f8f2; }
         /* Custom cursor for loading state */
         .cursor-wait { cursor: wait; }
         /* Applied to <body> while a block is being dragged */
@@ -119,41 +132,96 @@
 
 
         // --- CONSTANTS ---
-        const PREVIEW_CSS = `
-          .cc-preview { font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; color: #545454; line-height: 1.5; font-size: 14px; }
-          .cc-preview h1 { font-size: 20px; margin-bottom: 15px; font-weight: 600; color: #333; line-height: 1.1; }
-          .cc-preview h2 { font-size: 18px; margin-bottom: 15px; font-weight: 600; color: #333; line-height: 1.1; }
-          .cc-preview h3 { font-size: 16px; margin-bottom: 15px; font-weight: 600; color: #333; line-height: 1.1; }
-          .cc-preview h4 { font-size: 14px; margin-bottom: 15px; font-weight: 600; color: #333; line-height: 1.1; }
-          .cc-preview p { margin-bottom: 15px; }
-          .cc-preview a { color: #0073aa; text-decoration: underline; cursor: pointer; } 
-          .cc-preview ul { list-style-type: disc; margin-left: 20px; margin-bottom: 15px; }
-          .cc-preview ol { list-style-type: decimal; margin-left: 20px; margin-bottom: 15px; }
-          .cc-preview li { margin-bottom: 5px; }
-          .cc-preview table { width: 100%; border-collapse: collapse; margin-bottom: 20px; border-spacing: 0; }
-          .cc-preview th, .cc-preview td { border: 1px solid #e5e5e5; padding: 10px; text-align: left; vertical-align: top; }
-          .cc-preview th { background-color: #fcfcfc; font-weight: 600; color: #333; }
-          .cc-preview img { max-width: 100%; height: auto; display: block; margin: 0 auto 15px; }
-          .cc-preview table[cellpadding="0"] td { border: none; padding: 0; }
-          .cc-preview hr { border: 0; border-top: 1px solid #eee; margin: 20px 0; }
-          .cc-preview pre { 
-            background: #fcfcfc; 
-            padding: 20px; 
-            border: 1px solid #e5e5e5; 
-            border-radius: 4px; 
-            overflow-x: auto; 
-            white-space: pre-wrap; 
-            font-family: Consolas, "Andale Mono", "Lucida Console", "Courier New", monospace; 
-            font-size: 13px; 
-            color: #555;
-            line-height: 1.6;
-            margin-bottom: 20px;
-            display: block;
-          }
-        `;
 
 
         // --- HTML SOURCE EDITOR ---
+        // Tags every element with an id and records which part of the source it covers
+        const mapSource = (html) => {
+          const spans = [];
+          const open = [];
+          let out = '';
+          let copied = 0;
+          const tags = /<!--[\s\S]*?-->|<(\/?)([a-zA-Z][\w:-]*)((?:"[^"]*"|'[^']*'|[^'">])*)>/g;
+
+          for (const match of html.matchAll(tags)) {
+            const [tag, closing, name, attrs] = match;
+            if (!name) continue; // comment
+            const end = match.index + tag.length;
+            const lower = name.toLowerCase();
+
+            if (closing) {
+              const at = open.map(id => spans[id].name).lastIndexOf(lower);
+              if (at !== -1) {
+                spans[open[at]].end = end;
+                open.length = at;
+              }
+              continue;
+            }
+
+            const isVoid = VOID_TAGS.includes(lower) || attrs.endsWith('/');
+            const id = spans.push({ name: lower, start: match.index, end: isVoid ? end : html.length }) - 1;
+            if (!isVoid) open.push(id);
+
+            const insertAt = match.index + 1 + name.length;
+            out += html.slice(copied, insertAt) + ` data-src="${id}"`;
+            copied = insertAt;
+          }
+
+          return { html: out + html.slice(copied), spans };
+        };
+
+        // A selection picks the elements inside it; a plain cursor picks the element around it
+        const findElements = (spans, { from, to }) => {
+          const ids = spans.map((_, id) => id);
+          if (from !== to) {
+            const inside = ids.filter(id => spans[id].start >= from && spans[id].end <= to);
+            const outermost = inside.filter(id => !inside.some(other =>
+              other !== id && spans[other].start <= spans[id].start && spans[other].end >= spans[id].end));
+            if (outermost.length) return outermost;
+          }
+          const around = ids.filter(id => spans[id].start <= from && spans[id].end >= to);
+          return around.slice(-1);
+        };
+
+        const SourcePreview = ({ code, selection, width, onClose }) => {
+          const paneRef = useRef(null);
+          const [zoom, setZoom] = useState(1);
+          const [shown, setShown] = useState(code);
+
+          // Wait for a pause in typing so images are not reloaded on every key
+          useEffect(() => {
+            const timer = setTimeout(() => setShown(code), 300);
+            return () => clearTimeout(timer);
+          }, [code]);
+
+          // Keep the real 616px layout and shrink it when the pane is narrower
+          useEffect(() => {
+            const observer = new ResizeObserver(([entry]) => setZoom(Math.min(entry.contentRect.width / 616, 1)));
+            observer.observe(paneRef.current);
+            return () => observer.disconnect();
+          }, []);
+
+          const mapped = React.useMemo(() => mapSource(shown.replace(/\r\n/g, '\n')), [shown]);
+          const highlight = React.useMemo(() => selection ? findElements(mapped.spans, selection) : [], [mapped, selection]);
+
+          return (
+            <div
+              className={`shrink-0 flex flex-col bg-white ${width ? '' : 'w-[45%] max-w-[664px]'}`}
+              style={width ? { width, maxWidth: 'calc(100% - 320px)' } : undefined}
+            >
+              <div className="flex justify-between items-center px-4 py-2 bg-slate-50 border-b border-slate-200 text-xs text-slate-500">
+                <span className="flex items-center gap-2"><Eye size={14} /> Preview</span>
+                <button onClick={onClose} className="px-2 py-1 border border-slate-200 bg-white hover:text-slate-800">Hide</button>
+              </div>
+              <div ref={paneRef} className="flex-1 min-h-0 overflow-y-auto mx-4 px-2" style={{ scrollbarGutter: 'stable' }}>
+                <div className="w-[616px] mx-auto" style={{ zoom }}>
+                  <ItemDescription html={mapped.html} highlight={highlight} scrollRef={paneRef} />
+                </div>
+              </div>
+            </div>
+          );
+        };
+
         const CodeEditor = ({ value, onChange }) => {
           const hostRef = useRef(null);
           const editorRef = useRef(null);
@@ -161,11 +229,29 @@
           onChangeRef.current = onChange;
           const [wrap, setWrap] = useState(true);
           const [cursor, setCursor] = useState({ line: 1, col: 1, lines: 1 });
+          const [showPreview, setShowPreview] = useState(false);
+          const [selection, setSelection] = useState(null);
+          const dismissedRef = useRef(false); // Once hidden, only the button brings it back
+          const splitRef = useRef(null);
+          // null = default width; a width set by dragging is remembered
+          const [previewWidth, setPreviewWidth] = useState(() => Number(localStorage.getItem('cc_preview_width')) || null);
+
+          const resizePreview = (width) => {
+            const total = splitRef.current.clientWidth;
+            setPreviewWidth(Math.round(Math.max(280, Math.min(width, total - 320))));
+          };
+
+          useEffect(() => {
+            if (previewWidth) localStorage.setItem('cc_preview_width', previewWidth);
+            else localStorage.removeItem('cc_preview_width');
+            if (editorRef.current) editorRef.current.refresh(); // not created yet on first run
+          }, [previewWidth]);
 
           useEffect(() => {
             const editor = CodeMirror(hostRef.current, {
               value,
               mode: { name: 'xml', htmlMode: true },
+              theme: 'dracula',
               lineNumbers: true,
               lineWrapping: true,
               styleActiveLine: true,
@@ -186,7 +272,27 @@
               if (change.origin !== 'setValue') onChangeRef.current(cm.getValue());
               report();
             });
-            editor.on('cursorActivity', report);
+            editor.on('cursorActivity', () => {
+              report();
+              if (!editor.hasFocus()) return;
+              setSelection({
+                from: editor.indexFromPos(editor.getCursor('from')),
+                to: editor.indexFromPos(editor.getCursor('to')),
+              });
+            });
+            // Opens after the click or drag ends, so text does not move under the pointer
+            const openPreview = () => {
+              if (dismissedRef.current) return;
+              setSelection({
+                from: editor.indexFromPos(editor.getCursor('from')),
+                to: editor.indexFromPos(editor.getCursor('to')),
+              });
+              setShowPreview(true);
+            };
+            const wrapper = editor.getWrapperElement();
+            const onMouseDown = () => window.addEventListener('mouseup', openPreview, { once: true });
+            wrapper.addEventListener('mousedown', onMouseDown);
+            editor.on('keyup', openPreview);
             editorRef.current = editor;
             report();
             return () => { hostRef.current && (hostRef.current.innerHTML = ''); };
@@ -203,23 +309,77 @@
 
           useEffect(() => { editorRef.current.setOption('lineWrapping', wrap); }, [wrap]);
 
+          // The editor changes width when the preview opens or closes
+          useEffect(() => {
+            editorRef.current.refresh();
+            if (showPreview) editorRef.current.scrollIntoView(null, 40);
+          }, [showPreview]);
+
+          const togglePreview = () => {
+            dismissedRef.current = showPreview;
+            setShowPreview(!showPreview);
+          };
+
           return (
-            <div className="flex-1 min-h-0 flex flex-col bg-white">
-              <div className="flex justify-between items-center px-4 py-2 bg-slate-50 border-b border-slate-200 text-xs text-slate-500">
+            <div ref={splitRef} className="flex-1 min-h-0 flex">
+            <div className="flex-1 min-w-0 flex flex-col bg-[#282a36]">
+              <div className="flex justify-between items-center px-4 py-2 bg-[#21222c] border-b border-[#191a21] text-xs text-[#a9b1d6]">
                 <span className="flex items-center gap-2 font-mono"><CodeIcon size={14} /> description.html</span>
+                <div className="flex gap-2">
+                <button
+                  onClick={togglePreview}
+                  aria-pressed={showPreview}
+                  className={`px-2 py-1 border border-[#44475a] transition-colors ${showPreview ? 'bg-[#44475a] text-[#f8f8f2]' : 'hover:text-[#f8f8f2]'}`}
+                >
+                  Preview
+                </button>
                 <button
                   onClick={() => setWrap(!wrap)}
                   aria-pressed={wrap}
-                  className={`px-2 py-1 border transition-colors ${wrap ? 'bg-brand-50 border-brand-200 text-brand-700' : 'bg-white border-slate-200 hover:text-slate-800'}`}
+                  className={`px-2 py-1 border border-[#44475a] transition-colors ${wrap ? 'bg-[#44475a] text-[#f8f8f2]' : 'hover:text-[#f8f8f2]'}`}
                 >
                   Word wrap
                 </button>
+                </div>
               </div>
               <div ref={hostRef} className="code-editor flex-1 min-h-0" />
-              <div className="flex justify-between px-4 py-1 bg-slate-50 border-t border-slate-200 text-[11px] text-slate-500 font-mono">
+              <div className="flex justify-between px-4 py-1 bg-[#21222c] border-t border-[#191a21] text-[11px] text-[#6272a4] font-mono">
                 <span>Ln {cursor.line}, Col {cursor.col}</span>
                 <span>{cursor.lines} lines · {value.length.toLocaleString()} characters · HTML</span>
               </div>
+            </div>
+            {showPreview && (
+              <React.Fragment>
+                {/* Drag to resize, double-click to reset */}
+                <div
+                  role="separator"
+                  aria-orientation="vertical"
+                  aria-label="Resize preview"
+                  tabIndex={0}
+                  title="Drag to resize, double-click to reset"
+                  className="group w-2 shrink-0 flex items-center justify-center cursor-col-resize touch-none bg-slate-200 hover:bg-brand-400 active:bg-brand-500 focus-visible:bg-brand-400 outline-none transition-colors"
+                  onPointerDown={(e) => {
+                    if (e.button !== 0) return;
+                    e.preventDefault(); // no text selection while dragging
+                    e.currentTarget.setPointerCapture(e.pointerId);
+                  }}
+                  onPointerMove={(e) => {
+                    if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
+                    resizePreview(splitRef.current.getBoundingClientRect().right - e.clientX);
+                  }}
+                  onDoubleClick={() => setPreviewWidth(null)}
+                  onKeyDown={(e) => {
+                    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+                    e.preventDefault();
+                    const current = e.currentTarget.nextElementSibling.offsetWidth;
+                    resizePreview(current + (e.key === 'ArrowLeft' ? 40 : -40));
+                  }}
+                >
+                  <div className="h-8 w-0.5 rounded-full bg-slate-400 group-hover:bg-white" />
+                </div>
+                <SourcePreview code={value} selection={selection} width={previewWidth} onClose={togglePreview} />
+              </React.Fragment>
+            )}
             </div>
           );
         };
@@ -243,11 +403,13 @@
           blockquote { padding-left: 20px; color: #777; }
           pre { padding: 0 0 0 4px; border: solid #d4d4d4; border-width: 1px 0; background: #f5f5f5; color: #333; font: 11px/19px Monaco, "Courier New", monospace; white-space: pre-wrap; }
           code { font-size: 11px; color: #333; }
+          .cc-hit, a.cc-hit img { outline: 2px solid #5f9023; outline-offset: 2px; }
+          .cc-hit:not(img) { background-color: rgba(130, 180, 64, 0.18); }
         `;
 
         // A shadow root keeps Tailwind's resets away from the description,
         // so tags and attributes behave as they do on CodeCanyon.
-        const ItemDescription = ({ html }) => {
+        const ItemDescription = ({ html, highlight, scrollRef }) => {
           const hostRef = useRef(null);
 
           useEffect(() => {
@@ -259,7 +421,51 @@
             });
           }, [html]);
 
+          // Mark the elements picked in the code editor and bring the first one into view
+          useEffect(() => {
+            if (!highlight) return;
+            const root = hostRef.current.shadowRoot;
+            root.querySelectorAll('.cc-hit').forEach(el => el.classList.remove('cc-hit'));
+            const hits = highlight.map(id => root.querySelector(`[data-src="${id}"]`)).filter(Boolean);
+            hits.forEach(el => el.classList.add('cc-hit'));
+            if (!hits.length) return;
+
+            const reveal = () => {
+              const pane = scrollRef.current;
+              const target = (hits[0].querySelector('img') || hits[0]).getBoundingClientRect();
+              const box = pane.getBoundingClientRect();
+              if (target.top < box.top || target.top > box.bottom - 60) {
+                pane.scrollTop += target.top - box.top - 40;
+              }
+            };
+            reveal();
+            // Images that load later move everything below them
+            const pending = Array.from(root.querySelectorAll('img')).filter(img => !img.complete);
+            pending.forEach(img => img.addEventListener('load', reveal));
+            return () => pending.forEach(img => img.removeEventListener('load', reveal));
+          }, [html, highlight]);
+
           return <div ref={hostRef} />;
+        };
+
+        // One block shown exactly as in the Preview tab, shrunk if there is less than 616px of room
+        const BlockPreview = ({ html }) => {
+          const boxRef = useRef(null);
+          const [zoom, setZoom] = useState(1);
+
+          useEffect(() => {
+            const observer = new ResizeObserver(([entry]) => setZoom(Math.min(entry.contentRect.width / 616, 1)));
+            observer.observe(boxRef.current);
+            return () => observer.disconnect();
+          }, []);
+
+          return (
+            <div ref={boxRef}>
+              <div className="w-[616px] mx-auto" style={{ zoom }}>
+                <ItemDescription html={formatHTML(html)} />
+              </div>
+            </div>
+          );
         };
 
         // Placeholder shape for the parts of the item page this tool does not edit
@@ -536,6 +742,9 @@
               return html;
         }
 
+        // Inner HTML without the line breaks and indents the formatter puts between tags
+        const inlineHtml = (element) => element.innerHTML.replace(/>\s*\n\s*</g, '><').trim();
+
         const parseHtmlToBlocks = (html) => {
           const container = document.createElement('div');
           container.innerHTML = html;
@@ -659,25 +868,28 @@
 
                 // 2. CREDENTIALS DETECTION
                 if (text.toLowerCase().includes('credential')) {
-                     // Check pattern: H3 -> P (link) -> Table OR H3 -> Table
+                     // Pattern: heading -> optional description P -> optional login P -> table
                      let tableNode = null;
+                     let description = '';
                      let loginUrl = '';
                      let consumeIndex = i;
-                     
-                     // Check if next is P or Table
-                     if (nextTag === 'P') {
-                         const anchor = nextObj.node.querySelector('a');
-                         if (anchor) loginUrl = anchor.href;
-                         
-                         // If P found, check what's after P
-                         const afterP = getNextElement(nextObj.index);
-                         if (afterP && afterP.node.tagName === 'TABLE') {
-                             tableNode = afterP.node;
-                             consumeIndex = afterP.index;
-                         }
-                     } else if (nextTag === 'TABLE') {
-                         tableNode = nextObj.node;
-                         consumeIndex = nextObj.index;
+                     let next = nextObj;
+
+                     while (next && next.node.tagName === 'P') {
+                         const paragraph = next.node;
+                         const anchor = paragraph.querySelector('a');
+                         const paragraphText = paragraph.textContent.trim();
+                         const isLogin = anchor && (/^login( here)?\s*:/i.test(paragraphText) || paragraphText === anchor.textContent.trim());
+
+                         if (isLogin && !loginUrl) loginUrl = anchor.getAttribute('href') || '';
+                         else if (!isLogin && !description) description = inlineHtml(paragraph);
+                         else break; // a further paragraph means this is not a credentials block
+                         next = getNextElement(next.index);
+                     }
+
+                     if (next && next.node.tagName === 'TABLE') {
+                         tableNode = next.node;
+                         consumeIndex = next.index;
                      }
 
                      if (tableNode) {
@@ -691,7 +903,8 @@
                              // Better: Only push if cells.length >= 3 and contents are not "Role / User" etc.
                              if (cells.length >= 3) {
                                  const c1 = cells[0].textContent.trim();
-                                 if (c1.toLowerCase().includes('role') || c1.toLowerCase().includes('user')) return; // Header row
+                                 // A header row written with <td>; a role named "User" is real data
+                                 if (rIdx === 0 && /role|user/i.test(c1) && /e-?mail|username/i.test(cells[1].textContent)) return;
 
                                  creds.push({
                                      role: cells[0].textContent.trim(),
@@ -706,7 +919,7 @@
                              type: BlockTypes.CREDENTIALS,
                              data: { 
                                  title: text, 
-                                 description: '', // Could parse Description from P text if needed
+                                 description,
                                  loginUrl, 
                                  credentials: creds 
                              }
@@ -720,7 +933,7 @@
                 if (nextTag === 'UL' || nextTag === 'OL') {
                     flushDetails();
                     const listItems = [];
-                    nextObj.node.querySelectorAll('li').forEach(li => listItems.push(li.innerHTML));
+                    nextObj.node.querySelectorAll('li').forEach(li => listItems.push(inlineHtml(li)));
                     newBlocks.push({
                         id: Date.now().toString() + Math.random(),
                         type: BlockTypes.LIST,
@@ -782,7 +995,7 @@
               else if (tag === 'UL' || tag === 'OL') {
                   flushDetails();
                   const listItems = [];
-                  node.querySelectorAll('li').forEach(li => listItems.push(li.innerHTML));
+                  node.querySelectorAll('li').forEach(li => listItems.push(inlineHtml(li)));
                   newBlocks.push({
                       id: Date.now().toString() + Math.random(),
                       type: BlockTypes.LIST,
@@ -820,7 +1033,7 @@
                      const rowData = [];
                      const cells = tr.querySelectorAll('td, th');
                      cells.forEach(cell => {
-                        rowData.push(cell.textContent);
+                        rowData.push(cell.children.length ? inlineHtml(cell) : cell.textContent.trim());
                      });
                      if (rowData.length > 0) tableRows.push(rowData);
                    });
@@ -869,6 +1082,236 @@
 
 
         // --- SUB-COMPONENTS FOR EDITORS ---
+
+        // --- TEXT FORMATTING TOOLBAR ---
+        const Italic = (props) => <IconBase {...props}><line x1="19" x2="10" y1="4" y2="4"/><line x1="14" x2="5" y1="20" y2="20"/><line x1="15" x2="9" y1="4" y2="20"/></IconBase>;
+        const ListOrdered = (props) => <IconBase {...props}><line x1="10" x2="21" y1="6" y2="6"/><line x1="10" x2="21" y1="12" y2="12"/><line x1="10" x2="21" y1="18" y2="18"/><path d="M4 6h1v4"/><path d="M4 10h2"/><path d="M6 18H4c0-1 2-2 2-3s-1-1.5-2-1"/></IconBase>;
+
+        // Edits through the browser so Ctrl+Z still works and React gets a normal input event
+        const replaceRange = (field, start, end, text) => {
+          field.focus({ preventScroll: true });
+          field.setSelectionRange(start, end);
+          if (!document.execCommand(text ? 'insertText' : 'delete', false, text)) {
+            const proto = field.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+            Object.getOwnPropertyDescriptor(proto, 'value').set.call(field, field.value.slice(0, start) + text + field.value.slice(end));
+            field.dispatchEvent(new Event('input', { bubbles: true }));
+          }
+        };
+
+        // Wraps the selection in a tag, or removes the tag if it is already there
+        const toggleTag = (field, tag, placeholder) => {
+          const { value } = field;
+          let start = field.selectionStart;
+          let end = field.selectionEnd;
+          // Spaces at the edges of a selection stay outside the tags
+          while (start < end && /\s/.test(value[start])) start++;
+          while (end > start && /\s/.test(value[end - 1])) end--;
+
+          const open = `<${tag}>`;
+          const close = `</${tag}>`;
+          const selected = value.slice(start, end);
+
+          if (value.slice(start - open.length, start) === open && value.slice(end, end + close.length) === close) {
+            replaceRange(field, start - open.length, end + close.length, selected);
+            field.setSelectionRange(start - open.length, end - open.length);
+            return;
+          }
+          const inner = selected.slice(open.length, -close.length);
+          if (selected.startsWith(open) && selected.endsWith(close) && !inner.includes(close)) {
+            replaceRange(field, start, end, inner);
+            field.setSelectionRange(start, start + inner.length);
+            return;
+          }
+
+          const plain = selected.split(open).join('').split(close).join('') || placeholder;
+          const BLOCK = '(?:p|li|ul|ol|div|h[1-6]|table|tr|td|th)';
+          const isMultiBlock = plain.includes('\n') || new RegExp(`</?${BLOCK}[\\s>]`).test(plain);
+
+          if (!isMultiBlock) {
+            replaceRange(field, start, end, open + plain + close);
+            field.setSelectionRange(start + open.length, start + open.length + plain.length);
+            return;
+          }
+          // A tag must not cross paragraphs or list items, so each line is wrapped on its own
+          const parts = new RegExp(`^(\\s*(?:</?${BLOCK}\\b[^>]*>\\s*)*)(.*?)((?:\\s*</?${BLOCK}\\b[^>]*>)*\\s*)$`);
+          const wrapped = plain.split('\n').map(line =>
+            line.replace(parts, (match, before, text, after) => text ? before + open + text + close + after : match)
+          ).join('\n');
+          replaceRange(field, start, end, wrapped);
+          field.setSelectionRange(start, start + wrapped.length);
+        };
+
+        // Each selected line becomes a list item; selecting a whole list turns it back into lines
+        const toggleList = (field, tag) => {
+          const { value, selectionStart: start, selectionEnd: end } = field;
+          const selected = value.slice(start, end).trim();
+          const existing = selected.match(/^<(ul|ol)>([\s\S]*)<\/\1>$/);
+          const source = existing
+            ? Array.from(existing[2].matchAll(/<li>([\s\S]*?)<\/li>/g), m => m[1])
+            : selected.split(/\n|<br\s*\/?>/);
+          let items = source
+            .map(line => line.trim().replace(/^<p>([\s\S]*)<\/p>$/, '$1').replace(/^([-*•]|\d+[.)])\s+/, ''))
+            .filter(Boolean);
+
+          let text;
+          if (existing && existing[1] === tag) {
+            text = items.join('\n');
+          } else {
+            if (!items.length) items = ['List Item 1', 'List Item 2'];
+            text = `<${tag}>\n${items.map(item => `  <li>${item}</li>`).join('\n')}\n</${tag}>`;
+          }
+          const before = start > 0 && value[start - 1] !== '\n' ? '\n' : '';
+          const after = end < value.length && value[end] !== '\n' ? '\n' : '';
+          replaceRange(field, start, end, before + text + after);
+          field.setSelectionRange(start + before.length, start + before.length + text.length);
+        };
+
+        // With several lines selected, ends each of them with a break
+        const insertBreak = (field) => {
+          const { value, selectionStart: start, selectionEnd: end } = field;
+          const selected = value.slice(start, end);
+          if (selected.trim().includes('\n')) {
+            const lines = selected.replace(/<br\s*\/?>(?=\n)/g, '').split('\n');
+            const text = lines.map((line, i) => i < lines.length - 1 && line.trim() ? `${line}<br />` : line).join('\n');
+            replaceRange(field, start, end, text);
+          } else {
+            replaceRange(field, end, end, '<br />');
+          }
+        };
+
+        // What the link form should show: the link around the cursor, or the selected text
+        const readLink = (field) => {
+          const { value, selectionStart: start, selectionEnd: end } = field;
+          for (const match of value.matchAll(/(<a\b[^>]*>)([\s\S]*?)<\/a>/g)) {
+            const [whole, openTag, text] = match;
+            if (start >= match.index && end <= match.index + whole.length) {
+              const href = openTag.match(/href\s*=\s*["']([^"']*)["']/);
+              return { field, start: match.index, end: match.index + whole.length, openTag, text, url: href ? href[1] : '' };
+            }
+          }
+          return { field, start, end, openTag: null, text: value.slice(start, end), url: '' };
+        };
+
+        const ToolButton = ({ title, onClick, children }) => (
+          <button
+            type="button"
+            title={title}
+            onMouseDown={(e) => e.preventDefault()} // keeps the text selected
+            onClick={onClick}
+            className="flex items-center gap-1 text-xs px-2 py-1 bg-slate-100 hover:bg-brand-50 hover:text-brand-700 hover:border-brand-300 rounded border border-slate-300 transition-colors"
+          >
+            {children}
+          </button>
+        );
+
+        // One toolbar for every [data-rich] field inside it; it acts on the field used last
+        const FormatArea = ({ children, lists = false, action = null }) => {
+          const areaRef = useRef(null);
+          const lastRef = useRef(null);
+          const [link, setLink] = useState(null);
+          const [hint, setHint] = useState(false);
+
+          const getField = () => {
+            // The focused field wins; focus events can be missed while the window is in the background
+            const active = document.activeElement;
+            if (areaRef.current.contains(active) && active.matches('[data-rich]')) lastRef.current = active;
+            if (lastRef.current && lastRef.current.isConnected) return lastRef.current;
+            const fields = areaRef.current.querySelectorAll('[data-rich]');
+            if (fields.length !== 1) {
+              setHint(true);
+              return null;
+            }
+            fields[0].setSelectionRange(fields[0].value.length, fields[0].value.length);
+            return fields[0];
+          };
+
+          const run = (command) => {
+            const field = getField();
+            if (field) command(field);
+          };
+
+          const bold = () => run(field => toggleTag(field, 'strong', 'bold text'));
+          const italic = () => run(field => toggleTag(field, 'em', 'italic text'));
+          const openLink = () => run(field => setLink(readLink(field)));
+
+          const saveLink = () => {
+            const { field, start, end, openTag, text } = link;
+            let url = link.url.trim();
+            if (!url) return;
+            if (/^[\w-]+(\.[\w-]+)+([/?#].*)?$/.test(url)) url = `https://${url}`;
+            url = url.replace(/"/g, '%22');
+            const label = text || url;
+            const tag = openTag && /href\s*=/.test(openTag)
+              ? openTag.replace(/href\s*=\s*("[^"]*"|'[^']*')/, () => `href="${url}"`)
+              : `<a href="${url}">`;
+            replaceRange(field, start, end, `${tag}${label}</a>`);
+            setLink(null);
+          };
+
+          const removeLink = () => {
+            replaceRange(link.field, link.start, link.end, link.text);
+            setLink(null);
+          };
+
+          const closeLink = () => {
+            link.field.focus();
+            setLink(null);
+          };
+
+          const onKeyDown = (e) => {
+            if (!(e.ctrlKey || e.metaKey) || e.altKey || !e.target.matches('[data-rich]')) return;
+            const command = { b: bold, i: italic, k: openLink }[e.key.toLowerCase()];
+            if (!command) return;
+            e.preventDefault();
+            command();
+          };
+
+          const linkKeys = (e) => {
+            if (e.key === 'Enter') { e.preventDefault(); saveLink(); }
+            if (e.key === 'Escape') closeLink();
+          };
+
+          const linkInput = "px-2 py-1 border border-slate-300 rounded text-sm focus:outline-none focus:ring-1 focus:ring-brand-500";
+
+          return (
+            <div
+              ref={areaRef}
+              className="space-y-2"
+              onKeyDown={onKeyDown}
+              onFocus={(e) => {
+                if (e.target.matches('[data-rich]')) {
+                  lastRef.current = e.target;
+                  setHint(false);
+                }
+              }}
+            >
+              <div className="flex flex-wrap justify-between items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <ToolButton title="Bold (Ctrl+B)" onClick={bold}><Bold size={14} /> Bold</ToolButton>
+                  <ToolButton title="Italic (Ctrl+I)" onClick={italic}><Italic size={14} /> Italic</ToolButton>
+                  <ToolButton title="Add or edit a link (Ctrl+K)" onClick={openLink}><LinkIcon size={14} /> Link</ToolButton>
+                  {lists && <ToolButton title="Bullet list: one item per selected line" onClick={() => run(field => toggleList(field, 'ul'))}><List size={14} /> List</ToolButton>}
+                  {lists && <ToolButton title="Numbered list: one item per selected line" onClick={() => run(field => toggleList(field, 'ol'))}><ListOrdered size={14} /> Numbered</ToolButton>}
+                  <ToolButton title="Line break" onClick={() => run(insertBreak)}><CornerDownLeft size={14} /> Break</ToolButton>
+                  {hint && <span className="text-xs text-amber-600">Click into a field first</span>}
+                </div>
+                {action}
+              </div>
+
+              {link && (
+                <div className="flex flex-wrap items-center gap-2 p-2 bg-brand-50 border border-brand-200 rounded">
+                  <input value={link.text} onChange={(e) => setLink({ ...link, text: e.target.value })} onKeyDown={linkKeys} placeholder="Link text" aria-label="Link text" className={`${linkInput} flex-1 min-w-[8rem]`} />
+                  <input autoFocus value={link.url} onChange={(e) => setLink({ ...link, url: e.target.value })} onKeyDown={linkKeys} placeholder="https://..." aria-label="Link address" className={`${linkInput} flex-[2] min-w-[10rem]`} />
+                  <button type="button" onClick={saveLink} disabled={!link.url.trim()} className="text-xs px-3 py-1.5 rounded bg-brand-600 text-white hover:bg-brand-700 disabled:opacity-40">{link.openTag ? 'Update' : 'Add link'}</button>
+                  {link.openTag && <button type="button" onClick={removeLink} className="text-xs px-2 py-1.5 text-red-500 hover:text-red-700">Remove</button>}
+                  <button type="button" onClick={closeLink} className="text-xs px-2 py-1.5 text-slate-500 hover:text-slate-700">Cancel</button>
+                </div>
+              )}
+
+              {children}
+            </div>
+          );
+        };
 
         const TitleEditor = ({ data, onChange }) => (
           <div className="space-y-3">
@@ -928,7 +1371,6 @@
             const items = data.items || ['Feature 1', 'Feature 2'];
             const title = data.title || '';
             const listType = data.listType || 'ul';
-            const [focusedIndex, setFocusedIndex] = useState(null);
 
             const updateItem = (index, value) => {
                 const newItems = [...items];
@@ -946,13 +1388,6 @@
                 onChange({ ...data, items: newItems });
             };
             
-            const insertTag = (tag) => {
-                if (focusedIndex === null || focusedIndex >= items.length) return;
-                const currentValue = items[focusedIndex];
-                // Simple append for now, proper cursor insertion would require refs and selection tracking
-                updateItem(focusedIndex, currentValue + tag);
-            };
-
             return (
                 <div className="space-y-4">
                     <div className="flex gap-4">
@@ -986,18 +1421,14 @@
                     </div>
                     
                     <div className="border-t border-slate-100 pt-3">
-                         <div className="flex justify-between items-center mb-2">
-                             <div className="flex gap-2">
-                                <button onClick={() => insertTag('<strong>Bold</strong>')} className="flex items-center gap-1 text-xs px-2 py-1 bg-slate-100 hover:bg-slate-200 rounded border border-slate-300" title="Append Bold to focused item"><Bold size={12}/> Bold</button>
-                                <button onClick={() => insertTag('<a href="#">Link</a>')} className="flex items-center gap-1 text-xs px-2 py-1 bg-slate-100 hover:bg-slate-200 rounded border border-slate-300" title="Append Link to focused item"><LinkIcon size={12}/> Link</button>
-                             </div>
+                         <FormatArea action={
                              <button 
                                 onClick={addItem}
                                 className="text-xs flex items-center gap-1 bg-brand-100 text-brand-700 px-3 py-1.5 rounded hover:bg-brand-200 font-medium"
                              >
                                 <Plus size={14} /> Add Item
                              </button>
-                         </div>
+                         }>
                          
                          <div className="space-y-2">
                             {items.map((item, index) => (
@@ -1009,7 +1440,7 @@
                                         type="text"
                                         value={item}
                                         onChange={(e) => updateItem(index, e.target.value)}
-                                        onFocus={() => setFocusedIndex(index)}
+                                        data-rich
                                         className="flex-1 px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-brand-500"
                                         placeholder={`List item ${index + 1}`}
                                     />
@@ -1024,6 +1455,7 @@
                                 </div>
                             ))}
                          </div>
+                         </FormatArea>
                     </div>
                 </div>
             );
@@ -1034,44 +1466,17 @@
             <div className="space-y-3">
               <div className="flex justify-between items-center">
                 <label className="block text-sm font-medium text-slate-700">Description Content</label>
-                <span className="text-xs text-slate-500">Supports basic HTML tags (&lt;strong&gt;, &lt;ul&gt;, etc)</span>
+                <span className="text-xs text-slate-500">Select text, then pick a format</span>
               </div>
-              <textarea
-                value={data.content || ''}
-                onChange={(e) => onChange({ ...data, content: e.target.value })}
-                className="w-full h-32 px-3 py-2 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-500 font-mono text-sm"
-                placeholder="Type your details here. Use HTML tags for bolding or lists if needed, or just write paragraphs."
-              />
-              <div className="flex gap-2 text-xs">
-                <button 
-                  onClick={() => onChange({ ...data, content: (data.content || '') + '<strong>Bold Text</strong>' })}
-                  className="flex items-center gap-1 px-2 py-1 bg-slate-100 hover:bg-slate-200 rounded border border-slate-300 transition-colors"
-                  title="Bold"
-                >
-                  <Bold size={14} /> Bold
-                </button>
-                <button 
-                  onClick={() => onChange({ ...data, content: (data.content || '') + '<ul>\n  <li>List Item 1</li>\n  <li>List Item 2</li>\n</ul>' })}
-                  className="flex items-center gap-1 px-2 py-1 bg-slate-100 hover:bg-slate-200 rounded border border-slate-300 transition-colors"
-                  title="List"
-                >
-                  <List size={14} /> List
-                </button>
-                <button 
-                  onClick={() => onChange({ ...data, content: (data.content || '') + '<a href="#">Link Text</a>' })}
-                  className="flex items-center gap-1 px-2 py-1 bg-slate-100 hover:bg-slate-200 rounded border border-slate-300 transition-colors"
-                  title="Link"
-                >
-                  <LinkIcon size={14} /> Link
-                </button>
-                <button 
-                  onClick={() => onChange({ ...data, content: (data.content || '') + '<br />' })}
-                  className="flex items-center gap-1 px-2 py-1 bg-slate-100 hover:bg-slate-200 rounded border border-slate-300 transition-colors"
-                  title="Line Break"
-                >
-                  <CornerDownLeft size={14} /> Break
-                </button>
-              </div>
+              <FormatArea lists>
+                <textarea
+                  data-rich
+                  value={data.content || ''}
+                  onChange={(e) => onChange({ ...data, content: e.target.value })}
+                  className="w-full h-48 px-3 py-2 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-500 font-mono text-sm"
+                  placeholder="Type your details here. Use HTML tags for bolding or lists if needed, or just write paragraphs."
+                />
+              </FormatArea>
             </div>
           );
         };
@@ -1109,13 +1514,16 @@
                         </div>
                         <div>
                             <label className="block text-sm font-medium text-slate-700 mb-1">Description (Optional)</label>
+                            <FormatArea>
                             <input
                                 type="text"
+                                data-rich
                                 value={data.description || ''}
                                 onChange={(e) => onChange({ ...data, description: e.target.value })}
                                 className="w-full px-3 py-2 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-500"
                                 placeholder="Use these details to login..."
                             />
+                            </FormatArea>
                         </div>
                         <div>
                             <label className="block text-sm font-medium text-slate-700 mb-1">Login Link (Optional)</label>
@@ -1344,14 +1752,16 @@
 
           return (
             <div className="space-y-3 overflow-x-auto">
-              <div className="flex gap-2 mb-2">
-                <button onClick={addRow} className="flex items-center gap-1 text-xs bg-brand-100 text-brand-700 px-2 py-1 rounded hover:bg-brand-200">
-                  <Plus size={12} /> Add Row
-                </button>
-                <button onClick={addColumn} className="flex items-center gap-1 text-xs bg-brand-100 text-brand-700 px-2 py-1 rounded hover:bg-brand-200">
-                  <Plus size={12} /> Add Column
-                </button>
-              </div>
+              <FormatArea action={
+                <div className="flex gap-2">
+                  <button onClick={addRow} className="flex items-center gap-1 text-xs bg-brand-100 text-brand-700 px-2 py-1 rounded hover:bg-brand-200">
+                    <Plus size={12} /> Add Row
+                  </button>
+                  <button onClick={addColumn} className="flex items-center gap-1 text-xs bg-brand-100 text-brand-700 px-2 py-1 rounded hover:bg-brand-200">
+                    <Plus size={12} /> Add Column
+                  </button>
+                </div>
+              }>
               <table className="w-full text-sm border-collapse">
                 <tr>
                     {rows[0].map((_, colIndex) => (
@@ -1375,6 +1785,7 @@
                       <td key={colIndex} className="p-1 border border-slate-200">
                         <input
                           type="text"
+                          data-rich
                           value={cell}
                           onChange={(e) => updateCell(rowIndex, colIndex, e.target.value)}
                           className={`w-full p-1 focus:outline-none focus:bg-brand-50 ${rowIndex === 0 ? 'font-bold bg-slate-50' : ''}`}
@@ -1392,6 +1803,7 @@
                   </tr>
                 ))}
               </table>
+              </FormatArea>
             </div>
           );
         };
@@ -1839,8 +2251,6 @@
           return (
             <div className="min-h-screen bg-slate-50 font-sans text-slate-800 flex flex-col md:flex-row">
               
-              {/* Insert Preview CSS for Structure View Tooltips/Expanded Items */}
-              <style>{PREVIEW_CSS}</style>
 
               {/* Sidebar / Controls */}
               <div className="w-full md:w-64 bg-white border-r border-slate-200 flex flex-col h-auto md:h-screen sticky top-0 z-10">
@@ -2020,7 +2430,7 @@
                   
                   {/* EDITOR VIEW */}
                   {activeTab === 'editor' && (
-                    <div className="max-w-3xl mx-auto space-y-4 pb-20">
+                    <div ref={listRef} className="max-w-3xl mx-auto space-y-4 pb-20">
                       {blocks.length === 0 && (
                         <div className="text-center py-20 text-slate-400 border-2 border-dashed border-slate-200 rounded-xl">
                           <p>No blocks added yet.</p>
@@ -2031,10 +2441,26 @@
                       {blocks.map((block, index) => {
                          const isPreviewMode = previewModeIds[block.id];
                          return (
-                        <div key={block.id} className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden group hover:shadow-md transition-shadow">
-                          {/* Block Header */}
-                          <div className="bg-slate-50 px-4 py-2 border-b border-slate-100 flex justify-between items-center group/header">
+                        <div key={block.id} className="draggable-item relative">
+                          {/* Drop position line */}
+                          {drag?.insertAt === index && (
+                              <div className="drop-line absolute -top-2.5 left-0 right-0 h-1 rounded-full bg-brand-500 pointer-events-none" />
+                          )}
+                          {drag?.insertAt === blocks.length && index === blocks.length - 1 && (
+                              <div className="drop-line absolute -bottom-2.5 left-0 right-0 h-1 rounded-full bg-brand-500 pointer-events-none" />
+                          )}
+                        <div className={`rounded-xl shadow-sm border overflow-hidden group transition-shadow ${
+                            drag?.from === index ? 'bg-brand-50 border-dashed border-brand-400 opacity-50' : 'bg-white border-slate-200 hover:shadow-md'
+                        }`}>
+                          {/* Block Header: drag it to move the card */}
+                          <div
+                            className="bg-slate-50 px-4 py-2 border-b border-slate-100 flex justify-between items-center group/header cursor-grab select-none"
+                            onPointerDown={(e) => startDrag(e, index)}
+                          >
                             <div className="flex items-center gap-2 text-xs font-bold text-slate-500 uppercase tracking-wide flex-1 mr-4">
+                              <div className="drag-handle touch-none -ml-1 text-slate-400" title="Drag to move">
+                                  <GripVertical size={16} />
+                              </div>
                               {block.type === BlockTypes.TITLE && <TypeIcon size={14} className="shrink-0" />}
                               {block.type === BlockTypes.SUBHEADING && <HeadingIcon size={14} className="shrink-0" />}
                               {block.type === BlockTypes.DETAILS && <FileText size={14} className="shrink-0" />}
@@ -2052,7 +2478,7 @@
                                   value={block.name || ""}
                                   placeholder={getBlockLabel(block.type)}
                                   onChange={(e) => updateBlockName(block.id, e.target.value)}
-                                  className="bg-transparent border-none p-0 text-xs font-bold text-slate-500 uppercase tracking-wide w-full focus:ring-0 cursor-text placeholder-slate-400 hover:text-slate-700 transition-colors"
+                                  className="bg-transparent border-none p-0 text-xs font-bold text-slate-500 uppercase tracking-wide w-48 min-w-0 focus:ring-0 cursor-text placeholder-slate-400 hover:text-slate-700 transition-colors"
                               />
                             </div>
                             <div className="flex items-center gap-2 shrink-0">
@@ -2107,10 +2533,9 @@
                           {/* Block Content */}
                           <div className="p-4">
                             {isPreviewMode ? (
-                                <div 
-                                    className="cc-preview p-2 border border-dashed border-slate-200 rounded bg-slate-50/50"
-                                    dangerouslySetInnerHTML={{ __html: generateSingleBlockHTML(block) }}
-                                />
+                                <div className="cc-preview px-2 border border-dashed border-slate-200 rounded bg-white">
+                                    <BlockPreview html={generateSingleBlockHTML(block)} />
+                                </div>
                             ) : (
                                 <React.Fragment>
                                     {block.type === BlockTypes.TITLE && (
@@ -2152,6 +2577,7 @@
                                 </React.Fragment>
                             )}
                           </div>
+                        </div>
                         </div>
                       );
                       })}
@@ -2277,10 +2703,9 @@
                                         {/* Expanded Content Preview - True HTML Render */}
                                         {isExpanded && (
                                             <div className="px-3 pb-3 pt-0 text-xs border-t border-slate-100 bg-slate-50/50">
-                                                <div 
-                                                    className="cc-preview mt-2 p-4 bg-white rounded border border-slate-200 overflow-x-auto max-h-60 overflow-y-auto"
-                                                    dangerouslySetInnerHTML={{ __html: generateSingleBlockHTML(block) }}
-                                                />
+                                                <div className="cc-preview mt-2 px-4 bg-white rounded border border-slate-200 max-h-60 overflow-y-auto">
+                                                    <BlockPreview html={generateSingleBlockHTML(block)} />
+                                                </div>
                                             </div>
                                         )}
                                     </div>
@@ -2289,19 +2714,20 @@
                             </div>
                         </div>
 
-                        {/* Floating copy of the block being dragged */}
-                        {drag && blocks[drag.from] && (
-                            <div
-                                className="drag-ghost fixed z-50 flex items-center gap-3 p-3 bg-white border-2 border-brand-500 rounded-lg shadow-xl pointer-events-none"
-                                style={{ left: drag.left, top: drag.top, width: drag.width }}
-                            >
-                                <div className="text-brand-500"><GripVertical size={20} /></div>
-                                <div className="text-sm font-bold text-slate-700 capitalize truncate">
-                                    {blocks[drag.from].name || getBlockLabel(blocks[drag.from].type)}
-                                </div>
-                            </div>
-                        )}
                     </div>
+                  )}
+
+                  {/* Floating copy of the block being dragged (Editor and Structure) */}
+                  {drag && blocks[drag.from] && (
+                      <div
+                          className="drag-ghost fixed z-50 flex items-center gap-3 p-3 bg-white border-2 border-brand-500 rounded-lg shadow-xl pointer-events-none"
+                          style={{ left: drag.left, top: drag.top, width: drag.width }}
+                      >
+                          <div className="text-brand-500"><GripVertical size={20} /></div>
+                          <div className="text-sm font-bold text-slate-700 capitalize truncate">
+                              {blocks[drag.from].name || getBlockLabel(blocks[drag.from].type)}
+                          </div>
+                      </div>
                   )}
 
                   {/* PREVIEW VIEW */}
