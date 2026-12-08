@@ -25,7 +25,27 @@
     <!-- Load Babel for JSX support -->
     <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
 
+    <!-- Code editor for the HTML Source tab -->
+    <link rel="stylesheet" href="https://unpkg.com/codemirror@5.65.16/lib/codemirror.css">
+    <link rel="stylesheet" href="https://unpkg.com/codemirror@5.65.16/addon/dialog/dialog.css">
+    <script src="https://unpkg.com/codemirror@5.65.16/lib/codemirror.js"></script>
+    <script src="https://unpkg.com/codemirror@5.65.16/mode/xml/xml.js"></script>
+    <script src="https://unpkg.com/codemirror@5.65.16/addon/fold/xml-fold.js"></script>
+    <script src="https://unpkg.com/codemirror@5.65.16/addon/edit/matchtags.js"></script>
+    <script src="https://unpkg.com/codemirror@5.65.16/addon/edit/closetag.js"></script>
+    <script src="https://unpkg.com/codemirror@5.65.16/addon/selection/active-line.js"></script>
+    <script src="https://unpkg.com/codemirror@5.65.16/addon/dialog/dialog.js"></script>
+    <script src="https://unpkg.com/codemirror@5.65.16/addon/search/searchcursor.js"></script>
+    <script src="https://unpkg.com/codemirror@5.65.16/addon/search/search.js"></script>
+
     <style>
+        .code-editor .CodeMirror { height: 100%; font: 13px/1.6 Consolas, "Cascadia Mono", Menlo, monospace; }
+        .code-editor .CodeMirror-lines { padding: 10px 0; }
+        .code-editor .CodeMirror-line { padding: 0 12px; }
+        .code-editor .CodeMirror-linenumber { padding: 0 8px 0 12px; color: #94a3b8; }
+        .code-editor .CodeMirror-gutters { background: #f8fafc; border-right: 1px solid #e2e8f0; }
+        .code-editor .CodeMirror-activeline-background { background: #f3f8ec; }
+        .code-editor .CodeMirror-matchingtag { background: rgba(130, 180, 64, 0.3); }
         /* Custom cursor for loading state */
         .cursor-wait { cursor: wait; }
         /* Applied to <body> while a block is being dragged */
@@ -132,6 +152,77 @@
           }
         `;
 
+
+        // --- HTML SOURCE EDITOR ---
+        const CodeEditor = ({ value, onChange }) => {
+          const hostRef = useRef(null);
+          const editorRef = useRef(null);
+          const onChangeRef = useRef(onChange);
+          onChangeRef.current = onChange;
+          const [wrap, setWrap] = useState(true);
+          const [cursor, setCursor] = useState({ line: 1, col: 1, lines: 1 });
+
+          useEffect(() => {
+            const editor = CodeMirror(hostRef.current, {
+              value,
+              mode: { name: 'xml', htmlMode: true },
+              lineNumbers: true,
+              lineWrapping: true,
+              styleActiveLine: true,
+              matchTags: { bothTags: true },
+              autoCloseTags: true,
+              indentUnit: 2,
+              tabSize: 2,
+              extraKeys: {
+                Tab: (cm) => cm.somethingSelected() ? cm.indentSelection('add') : cm.replaceSelection('  '),
+                'Shift-Tab': (cm) => cm.indentSelection('subtract'),
+              },
+            });
+            const report = () => {
+              const { line, ch } = editor.getCursor();
+              setCursor({ line: line + 1, col: ch + 1, lines: editor.lineCount() });
+            };
+            editor.on('change', (cm, change) => {
+              if (change.origin !== 'setValue') onChangeRef.current(cm.getValue());
+              report();
+            });
+            editor.on('cursorActivity', report);
+            editorRef.current = editor;
+            report();
+            return () => { hostRef.current && (hostRef.current.innerHTML = ''); };
+          }, []);
+
+          // Take in changes made outside the editor (Update Blocks, tab switch)
+          useEffect(() => {
+            const editor = editorRef.current;
+            if (editor.getValue() !== value.replace(/\r\n/g, '\n')) {
+              editor.setValue(value);
+              editor.clearHistory(); // Undo must not go back past the loaded code
+            }
+          }, [value]);
+
+          useEffect(() => { editorRef.current.setOption('lineWrapping', wrap); }, [wrap]);
+
+          return (
+            <div className="flex-1 min-h-0 flex flex-col bg-white">
+              <div className="flex justify-between items-center px-4 py-2 bg-slate-50 border-b border-slate-200 text-xs text-slate-500">
+                <span className="flex items-center gap-2 font-mono"><CodeIcon size={14} /> description.html</span>
+                <button
+                  onClick={() => setWrap(!wrap)}
+                  aria-pressed={wrap}
+                  className={`px-2 py-1 border transition-colors ${wrap ? 'bg-brand-50 border-brand-200 text-brand-700' : 'bg-white border-slate-200 hover:text-slate-800'}`}
+                >
+                  Word wrap
+                </button>
+              </div>
+              <div ref={hostRef} className="code-editor flex-1 min-h-0" />
+              <div className="flex justify-between px-4 py-1 bg-slate-50 border-t border-slate-200 text-[11px] text-slate-500 font-mono">
+                <span>Ln {cursor.line}, Col {cursor.col}</span>
+                <span>{cursor.lines} lines · {value.length.toLocaleString()} characters · HTML</span>
+              </div>
+            </div>
+          );
+        };
 
         // --- ITEM PAGE PREVIEW ---
         // Values measured on a live CodeCanyon item page (616px description column)
@@ -288,43 +379,33 @@
             .replace(/'/g, "&#039;");
         };
 
+        const VOID_TAGS = ['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr'];
+
         const formatHTML = (html) => {
-          let formatted = '';
-          const reg = /(>)(<)(\/*)/g;
-          
           const preBlocks = [];
-          let protectedHtml = html.replace(/<pre>([\s\S]*?)<\/pre>/g, (match) => {
+          const protectedHtml = html.replace(/<pre>([\s\S]*?)<\/pre>/g, (match) => {
             preBlocks.push(match);
             return `___PRE_BLOCK_${preBlocks.length - 1}___`;
           });
 
-          const xml = protectedHtml.replace(reg, '$1\r\n$2$3');
-          let pad = 0;
+          let depth = 0;
+          const lines = protectedHtml.replace(/></g, '>\n<').split(/\r?\n/).map((raw) => {
+            const line = raw.trim();
+            // A line that starts with closing tags sits one level out for each of them
+            const leading = (line.match(/^(<\/[^>]+>\s*)+/) || [''])[0].split('</').length - 1;
+            const indent = Math.max(depth - leading, 0);
 
-          xml.split('\r\n').forEach((node) => {
-            let indent = 0;
-            if (node.match(/.+<\/\w[^>]*>$/)) {
-              indent = 0;
-            } else if (node.match(/^<\/\w/)) {
-              if (pad !== 0) pad -= 1;
-            } else if (node.match(/^<\w[^>]*[^\/]>.*$/)) {
-              indent = 1;
-            } else {
-              indent = 0;
+            const tags = line.matchAll(/<(\/?)([a-zA-Z][\w:-]*)((?:"[^"]*"|'[^']*'|[^'">])*)/g);
+            for (const [, closing, name, attrs] of tags) {
+              if (closing) depth = Math.max(depth - 1, 0);
+              else if (!VOID_TAGS.includes(name.toLowerCase()) && !attrs.endsWith('/')) depth += 1;
             }
-
-            let padding = '';
-            for (let i = 0; i < pad; i++) {
-              padding += '  ';
-            }
-
-            formatted += padding + node + '\r\n';
-            pad += indent;
+            return line ? '  '.repeat(indent) + line : '';
           });
 
-          return formatted.replace(/___PRE_BLOCK_(\d+)___/g, (match, index) => {
-            return preBlocks[index];
-          }).trim();
+          return lines.join('\r\n')
+            .replace(/___PRE_BLOCK_(\d+)___/g, (match, index) => preBlocks[index])
+            .trim();
         };
 
         const BlockTypes = {
@@ -1753,7 +1834,7 @@
           };
 
           const currentGeneratedHTML = generateHTML();
-          const hasChanges = tempCode !== currentGeneratedHTML;
+          const hasChanges = tempCode.replace(/\r\n/g, '\n') !== currentGeneratedHTML.replace(/\r\n/g, '\n');
 
           return (
             <div className="min-h-screen bg-slate-50 font-sans text-slate-800 flex flex-col md:flex-row">
@@ -2228,16 +2309,12 @@
 
                   {/* CODE VIEW */}
                   {activeTab === 'code' && (
-                    <div className="max-w-4xl mx-auto h-full pb-10 flex flex-col gap-2">
-                      <div className="bg-blue-50 text-blue-800 p-3 rounded-lg text-sm border border-blue-100 flex items-center gap-2">
+                    <div className="-m-6 h-[calc(100%+3rem)] flex flex-col">
+                      <div className="bg-blue-50 text-blue-800 px-4 py-2 text-sm border-b border-blue-100 flex items-center gap-2">
                         <AlertCircle size={16} />
                         You can edit the HTML below. Click "Update Blocks" to reflect changes in the Editor and Preview.
                       </div>
-                      <textarea 
-                        className="w-full h-full p-4 font-mono text-sm bg-slate-900 text-green-400 rounded-xl focus:outline-none resize-none"
-                        value={tempCode}
-                        onChange={(e) => setTempCode(e.target.value)}
-                      />
+                      <CodeEditor value={tempCode} onChange={setTempCode} />
                     </div>
                   )}
 
