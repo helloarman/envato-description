@@ -63,6 +63,8 @@
         .cursor-wait { cursor: wait; }
         /* Applied to <body> while a block is being dragged */
         body.is-dragging, body.is-dragging * { cursor: grabbing !important; user-select: none !important; }
+        /* The Builder's settings panel is narrow, so editor grids stack */
+        .builder-settings .md\:grid-cols-2, .builder-settings .md\:grid-cols-3 { grid-template-columns: minmax(0, 1fr); }
     </style>
 </head>
 <body class="bg-slate-50 text-slate-800">
@@ -119,6 +121,9 @@
         const Play = (props) => <IconBase {...props}><polygon points="5 3 19 12 5 21 5 3" fill="currentColor"/></IconBase>;
         const ArrowDown = (props) => <IconBase {...props}><line x1="12" y1="5" x2="12" y2="19" /><polyline points="19 12 12 19 5 12" /></IconBase>;
         const GripVertical = (props) => <IconBase {...props}><circle cx="9" cy="12" r="1"/><circle cx="9" cy="5" r="1"/><circle cx="9" cy="19" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="15" cy="5" r="1"/><circle cx="15" cy="19" r="1"/></IconBase>;
+        const SearchIcon = (props) => <IconBase {...props}><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></IconBase>;
+        const ShieldIcon = (props) => <IconBase {...props}><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></IconBase>;
+        const LayoutIcon = (props) => <IconBase {...props}><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/></IconBase>;
         const List = (props) => <IconBase {...props}><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></IconBase>;
         const Folder = (props) => <IconBase {...props}><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></IconBase>;
         const ChevronDown = (props) => <IconBase {...props}><polyline points="6 9 12 15 18 9"/></IconBase>;
@@ -409,12 +414,12 @@
 
         // A shadow root keeps Tailwind's resets away from the description,
         // so tags and attributes behave as they do on CodeCanyon.
-        const ItemDescription = ({ html, highlight, scrollRef }) => {
+        const ItemDescription = ({ html, highlight, scrollRef, bare = false }) => {
           const hostRef = useRef(null);
 
           useEffect(() => {
             const root = hostRef.current.shadowRoot || hostRef.current.attachShadow({ mode: 'open' });
-            root.innerHTML = `<style>${CC_ITEM_CSS}</style>${html}`;
+            root.innerHTML = `<style>${CC_ITEM_CSS}${bare ? ':host { padding: 0; overflow: visible; }' : ''}</style>${html}`;
             root.querySelectorAll('a[href]').forEach(a => {
               a.target = '_blank';
               a.rel = 'noopener noreferrer';
@@ -1088,6 +1093,61 @@
         const ListOrdered = (props) => <IconBase {...props}><line x1="10" x2="21" y1="6" y2="6"/><line x1="10" x2="21" y1="12" y2="12"/><line x1="10" x2="21" y1="18" y2="18"/><path d="M4 6h1v4"/><path d="M4 10h2"/><path d="M6 18H4c0-1 2-2 2-3s-1-1.5-2-1"/></IconBase>;
 
         // Edits through the browser so Ctrl+Z still works and React gets a normal input event
+        // --- FORM PARTS shared by every block editor ---
+        const INPUT = "w-full h-9 px-3 bg-white border border-slate-300 rounded-md text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100";
+        const TEXTAREA = INPUT.replace('h-9 ', 'py-2 resize-y ');
+
+        const Field = ({ label, hint, children }) => (
+          <div>
+            <label className="block text-xs font-semibold text-slate-600 mb-1.5">{label}</label>
+            {children}
+            {hint && <p className="text-xs text-slate-400 mt-1.5">{hint}</p>}
+          </div>
+        );
+
+        const Segmented = ({ value, options, onChange }) => (
+          <div className="flex gap-1 p-1 bg-slate-100 rounded-md">
+            {options.map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                onClick={() => onChange(key)}
+                className={`flex-1 h-7 px-2 rounded text-xs font-semibold transition-colors ${value === key ? 'bg-white text-brand-700 shadow-sm' : 'text-slate-500 hover:text-slate-800'}`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        );
+
+        const AddButton = ({ onClick, children }) => (
+          <button type="button" onClick={onClick} className="w-full h-9 flex items-center justify-center gap-1.5 text-xs font-semibold text-brand-700 border border-dashed border-brand-300 rounded-md hover:bg-brand-50 hover:border-brand-500 transition-colors">
+            <Plus size={14} /> {children}
+          </button>
+        );
+
+        const RemoveButton = ({ onClick, title = 'Remove', disabled }) => (
+          <button type="button" onClick={onClick} disabled={disabled} title={title} className="w-7 h-7 shrink-0 flex items-center justify-center rounded text-slate-400 hover:bg-red-50 hover:text-red-600 disabled:opacity-30 disabled:pointer-events-none">
+            <Trash2 size={14} />
+          </button>
+        );
+
+        const Card = ({ title, onRemove, canRemove = true, children }) => (
+          <div className="border border-slate-200 rounded-lg bg-white overflow-hidden">
+            <div className="flex items-center justify-between h-9 pl-3 pr-1 bg-slate-50 border-b border-slate-200">
+              <span className="text-xs font-bold text-slate-600 truncate">{title}</span>
+              <RemoveButton onClick={onRemove} disabled={!canRemove} />
+            </div>
+            <div className="p-3 space-y-3">{children}</div>
+          </div>
+        );
+
+        const Thumb = ({ url }) => (
+          <div className="h-24 flex items-center justify-center bg-slate-100 border border-slate-200 rounded-md overflow-hidden text-slate-400">
+            {url ? <img key={url} src={url} alt="" className="max-h-full max-w-full object-contain" /> : <ImageIcon size={22} />}
+          </div>
+        );
+
         const replaceRange = (field, start, end, text) => {
           field.focus({ preventScroll: true });
           field.setSelectionRange(start, end);
@@ -1196,9 +1256,10 @@
           <button
             type="button"
             title={title}
+            aria-label={title}
             onMouseDown={(e) => e.preventDefault()} // keeps the text selected
             onClick={onClick}
-            className="flex items-center gap-1 text-xs px-2 py-1 bg-slate-100 hover:bg-brand-50 hover:text-brand-700 hover:border-brand-300 rounded border border-slate-300 transition-colors"
+            className="w-8 h-7 flex items-center justify-center rounded text-slate-600 hover:bg-white hover:text-brand-700 hover:shadow-sm transition-colors"
           >
             {children}
           </button>
@@ -1286,15 +1347,15 @@
               }}
             >
               <div className="flex flex-wrap justify-between items-center gap-2">
-                <div className="flex flex-wrap items-center gap-2">
-                  <ToolButton title="Bold (Ctrl+B)" onClick={bold}><Bold size={14} /> Bold</ToolButton>
-                  <ToolButton title="Italic (Ctrl+I)" onClick={italic}><Italic size={14} /> Italic</ToolButton>
-                  <ToolButton title="Add or edit a link (Ctrl+K)" onClick={openLink}><LinkIcon size={14} /> Link</ToolButton>
-                  {lists && <ToolButton title="Bullet list: one item per selected line" onClick={() => run(field => toggleList(field, 'ul'))}><List size={14} /> List</ToolButton>}
-                  {lists && <ToolButton title="Numbered list: one item per selected line" onClick={() => run(field => toggleList(field, 'ol'))}><ListOrdered size={14} /> Numbered</ToolButton>}
-                  <ToolButton title="Line break" onClick={() => run(insertBreak)}><CornerDownLeft size={14} /> Break</ToolButton>
-                  {hint && <span className="text-xs text-amber-600">Click into a field first</span>}
+                <div className="flex items-center gap-0.5 p-0.5 bg-slate-100 rounded-md">
+                  <ToolButton title="Bold (Ctrl+B)" onClick={bold}><Bold size={14} /></ToolButton>
+                  <ToolButton title="Italic (Ctrl+I)" onClick={italic}><Italic size={14} /></ToolButton>
+                  <ToolButton title="Add or edit a link (Ctrl+K)" onClick={openLink}><LinkIcon size={14} /></ToolButton>
+                  {lists && <ToolButton title="Bullet list: one item per selected line" onClick={() => run(field => toggleList(field, 'ul'))}><List size={14} /></ToolButton>}
+                  {lists && <ToolButton title="Numbered list: one item per selected line" onClick={() => run(field => toggleList(field, 'ol'))}><ListOrdered size={14} /></ToolButton>}
+                  <ToolButton title="Line break" onClick={() => run(insertBreak)}><CornerDownLeft size={14} /></ToolButton>
                 </div>
+                {hint && <span className="text-xs text-amber-600">Click into a field first</span>}
                 {action}
               </div>
 
@@ -1314,577 +1375,247 @@
         };
 
         const TitleEditor = ({ data, onChange }) => (
-          <div className="space-y-3">
-            <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">Heading Text</label>
-              <input
-                type="text"
-                value={data.text || ''}
-                onChange={(e) => onChange({ ...data, text: e.target.value })}
-                className="w-full px-3 py-2 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-500"
-                placeholder="e.g., Main Features"
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">Size</label>
-              <select
-                value={data.tag || 'h2'}
-                onChange={(e) => onChange({ ...data, tag: e.target.value })}
-                className="w-full px-3 py-2 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-500"
-              >
-                <option value="h1">Heading 1 (Page Title)</option>
-                <option value="h2">Heading 2 (Section Title)</option>
-              </select>
-            </div>
+          <div className="space-y-4">
+            <Field label="Heading text">
+              <input type="text" value={data.text || ''} onChange={(e) => onChange({ ...data, text: e.target.value })} className={INPUT} placeholder="e.g. Main Features" />
+            </Field>
+            <Field label="Size">
+              <Segmented value={data.tag || 'h2'} options={[['h1', 'H1 · Page title'], ['h2', 'H2 · Section']]} onChange={(tag) => onChange({ ...data, tag })} />
+            </Field>
           </div>
         );
 
         const SubHeadingEditor = ({ data, onChange }) => (
-          <div className="space-y-3">
-            <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">Sub-heading Text</label>
-              <input
-                type="text"
-                value={data.text || ''}
-                onChange={(e) => onChange({ ...data, text: e.target.value })}
-                className="w-full px-3 py-2 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-500"
-                placeholder="e.g., Key Features"
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">Size</label>
-              <select
-                value={data.tag || 'h3'}
-                onChange={(e) => onChange({ ...data, tag: e.target.value })}
-                className="w-full px-3 py-2 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-500"
-              >
-                <option value="h3">Heading 3 (Default Sub)</option>
-                <option value="h4">Heading 4</option>
-                <option value="h5">Heading 5</option>
-                <option value="h6">Heading 6</option>
-              </select>
-            </div>
+          <div className="space-y-4">
+            <Field label="Sub-heading text">
+              <input type="text" value={data.text || ''} onChange={(e) => onChange({ ...data, text: e.target.value })} className={INPUT} placeholder="e.g. Key Features" />
+            </Field>
+            <Field label="Size">
+              <Segmented value={data.tag || 'h3'} options={[['h3', 'H3'], ['h4', 'H4'], ['h5', 'H5'], ['h6', 'H6']]} onChange={(tag) => onChange({ ...data, tag })} />
+            </Field>
           </div>
         );
 
         const ListEditor = ({ data, onChange }) => {
-            const items = data.items || ['Feature 1', 'Feature 2'];
-            const title = data.title || '';
-            const listType = data.listType || 'ul';
+          const items = data.items || ['Feature 1', 'Feature 2'];
+          const listType = data.listType || 'ul';
+          const updateItem = (index, value) => onChange({ ...data, items: items.map((item, i) => i === index ? value : item) });
 
-            const updateItem = (index, value) => {
-                const newItems = [...items];
-                newItems[index] = value;
-                onChange({ ...data, items: newItems });
-            };
-
-            const addItem = () => {
-                onChange({ ...data, items: [...items, ''] });
-            };
-
-            const removeItem = (index) => {
-                if (items.length <= 1) return;
-                const newItems = items.filter((_, i) => i !== index);
-                onChange({ ...data, items: newItems });
-            };
-            
-            return (
-                <div className="space-y-4">
-                    <div className="flex gap-4">
-                         <div className="flex-1">
-                            <label className="block text-sm font-medium text-slate-700 mb-1">List Title (Optional)</label>
-                            <input
-                                type="text"
-                                value={title}
-                                onChange={(e) => onChange({ ...data, title: e.target.value })}
-                                className="w-full px-3 py-2 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-500"
-                                placeholder="e.g. Key Features"
-                            />
-                         </div>
-                         <div>
-                            <label className="block text-sm font-medium text-slate-700 mb-1">Type</label>
-                            <div className="flex bg-slate-100 p-1 rounded-md border border-slate-200">
-                                <button 
-                                    onClick={() => onChange({ ...data, listType: 'ul' })}
-                                    className={`px-3 py-1 text-xs font-medium rounded ${listType === 'ul' ? 'bg-white shadow text-brand-600' : 'text-slate-500 hover:bg-slate-200'}`}
-                                >
-                                    Bullets
-                                </button>
-                                <button 
-                                    onClick={() => onChange({ ...data, listType: 'ol' })}
-                                    className={`px-3 py-1 text-xs font-medium rounded ${listType === 'ol' ? 'bg-white shadow text-brand-600' : 'text-slate-500 hover:bg-slate-200'}`}
-                                >
-                                    Numbers
-                                </button>
-                            </div>
-                         </div>
-                    </div>
-                    
-                    <div className="border-t border-slate-100 pt-3">
-                         <FormatArea action={
-                             <button 
-                                onClick={addItem}
-                                className="text-xs flex items-center gap-1 bg-brand-100 text-brand-700 px-3 py-1.5 rounded hover:bg-brand-200 font-medium"
-                             >
-                                <Plus size={14} /> Add Item
-                             </button>
-                         }>
-                         
-                         <div className="space-y-2">
-                            {items.map((item, index) => (
-                                <div key={index} className="flex gap-2 items-center">
-                                    <div className="text-slate-400 text-xs font-mono w-4 text-right">
-                                        {listType === 'ol' ? `${index + 1}.` : '•'}
-                                    </div>
-                                    <input
-                                        type="text"
-                                        value={item}
-                                        onChange={(e) => updateItem(index, e.target.value)}
-                                        data-rich
-                                        className="flex-1 px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-brand-500"
-                                        placeholder={`List item ${index + 1}`}
-                                    />
-                                    {items.length > 1 && (
-                                        <button 
-                                            onClick={() => removeItem(index)}
-                                            className="text-slate-300 hover:text-red-500 p-1"
-                                        >
-                                            <Trash2 size={16} />
-                                        </button>
-                                    )}
-                                </div>
-                            ))}
-                         </div>
-                         </FormatArea>
-                    </div>
-                </div>
-            );
+          return (
+            <div className="space-y-4">
+              <Field label="List title (optional)">
+                <input type="text" value={data.title || ''} onChange={(e) => onChange({ ...data, title: e.target.value })} className={INPUT} placeholder="e.g. Key Features" />
+              </Field>
+              <Field label="Style">
+                <Segmented value={listType} options={[['ul', 'Bullets'], ['ol', 'Numbers']]} onChange={(type) => onChange({ ...data, listType: type })} />
+              </Field>
+              <Field label="Items">
+                <FormatArea>
+                  <div className="space-y-2">
+                    {items.map((item, index) => (
+                      <div key={index} className="flex items-center gap-1.5">
+                        <span className="w-5 shrink-0 text-right text-xs font-semibold text-slate-400">{listType === 'ol' ? `${index + 1}.` : '•'}</span>
+                        <input type="text" data-rich value={item} onChange={(e) => updateItem(index, e.target.value)} className={INPUT} placeholder={`List item ${index + 1}`} />
+                        <RemoveButton disabled={items.length <= 1} onClick={() => onChange({ ...data, items: items.filter((_, i) => i !== index) })} />
+                      </div>
+                    ))}
+                  </div>
+                </FormatArea>
+              </Field>
+              <AddButton onClick={() => onChange({ ...data, items: [...items, ''] })}>Add item</AddButton>
+            </div>
+          );
         };
 
         const DetailsEditor = ({ data, onChange }) => {
+          const images = imageList({ type: BlockTypes.DETAILS, data });
+          const [open, setOpen] = useState(null);
+
           return (
-            <div className="space-y-3">
-              <div className="flex justify-between items-center">
-                <label className="block text-sm font-medium text-slate-700">Description Content</label>
-                <span className="text-xs text-slate-500">Select text, then pick a format</span>
-              </div>
-              <FormatArea lists>
-                <textarea
-                  data-rich
-                  value={data.content || ''}
-                  onChange={(e) => onChange({ ...data, content: e.target.value })}
-                  className="w-full h-48 px-3 py-2 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-500 font-mono text-sm"
-                  placeholder="Type your details here. Use HTML tags for bolding or lists if needed, or just write paragraphs."
-                />
-              </FormatArea>
+            <div className="space-y-4">
+              <Field label="Content (HTML)" hint="Select text, then pick a format.">
+                <FormatArea lists>
+                  <textarea
+                    data-rich
+                    value={data.content || ''}
+                    onChange={(e) => onChange({ ...data, content: e.target.value })}
+                    className={`${TEXTAREA} h-56 font-mono text-xs leading-5`}
+                    placeholder="Write paragraphs, or use HTML tags for bold text and lists."
+                  />
+                </FormatArea>
+              </Field>
+              {images.length > 0 && (
+                <Field label={`Images (${images.length})`}>
+                  <div className="space-y-2">
+                    {images.map((image, index) => (
+                      <div key={index} className="border border-slate-200 rounded-lg bg-white">
+                        <button type="button" onClick={() => setOpen(open === index ? null : index)} className="w-full flex items-center gap-3 p-2 text-left">
+                          <span className="w-14 h-10 shrink-0 flex items-center justify-center bg-slate-100 rounded overflow-hidden">
+                            <img src={image.url} alt="" className="max-w-full max-h-full object-contain" />
+                          </span>
+                          <span className="flex-1 min-w-0 text-xs font-medium text-slate-600 truncate">{image.alt || `Image ${index + 1}`}</span>
+                          <span className="text-xs font-semibold text-brand-600">{open === index ? 'Close' : 'Change'}</span>
+                        </button>
+                        {open === index && (
+                          <div className="p-3 border-t border-slate-200">
+                            <ImageFields value={image} onChange={(values) => onChange(image.apply(values))} />
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </Field>
+              )}
             </div>
           );
         };
 
         const CredentialsEditor = ({ data, onChange }) => {
-            const credentials = data.credentials || [{ role: 'Admin', email: 'admin@demo.com', password: '123' }];
+          const credentials = data.credentials || [{ role: 'Admin', email: 'admin@demo.com', password: '123' }];
+          const updateCred = (index, key, value) => onChange({ ...data, credentials: credentials.map((c, i) => i === index ? { ...c, [key]: value } : c) });
 
-            const updateCred = (index, field, value) => {
-                const newCreds = [...credentials];
-                newCreds[index][field] = value;
-                onChange({ ...data, credentials: newCreds });
-            };
-
-            const addCred = () => {
-                onChange({ ...data, credentials: [...credentials, { role: '', email: '', password: '' }] });
-            };
-
-            const removeCred = (index) => {
-                if (credentials.length <= 1) return;
-                onChange({ ...data, credentials: credentials.filter((_, i) => i !== index) });
-            };
-
-            return (
-                <div className="space-y-4">
-                    <div className="grid grid-cols-1 gap-4">
-                        <div>
-                            <label className="block text-sm font-medium text-slate-700 mb-1">Title</label>
-                            <input
-                                type="text"
-                                value={data.title || ''}
-                                onChange={(e) => onChange({ ...data, title: e.target.value })}
-                                className="w-full px-3 py-2 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-500"
-                                placeholder="e.g. Demo Credentials"
-                            />
-                        </div>
-                        <div>
-                            <label className="block text-sm font-medium text-slate-700 mb-1">Description (Optional)</label>
-                            <FormatArea>
-                            <input
-                                type="text"
-                                data-rich
-                                value={data.description || ''}
-                                onChange={(e) => onChange({ ...data, description: e.target.value })}
-                                className="w-full px-3 py-2 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-500"
-                                placeholder="Use these details to login..."
-                            />
-                            </FormatArea>
-                        </div>
-                        <div>
-                            <label className="block text-sm font-medium text-slate-700 mb-1">Login Link (Optional)</label>
-                            <input
-                                type="text"
-                                value={data.loginUrl || ''}
-                                onChange={(e) => onChange({ ...data, loginUrl: e.target.value })}
-                                className="w-full px-3 py-2 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-500"
-                                placeholder="https://your-demo-url.com/login"
-                            />
-                        </div>
-                    </div>
-
-                    <div className="border-t border-slate-100 pt-4">
-                        <div className="flex justify-between items-center mb-2">
-                             <label className="text-sm font-medium text-slate-700">Credentials List</label>
-                             <button 
-                              onClick={addCred}
-                              className="text-xs flex items-center gap-1 bg-brand-100 text-brand-700 px-3 py-1.5 rounded hover:bg-brand-200 font-medium"
-                            >
-                              <Plus size={14} /> Add Row
-                            </button>
-                        </div>
-                        
-                        <div className="space-y-2">
-                            {/* Header */}
-                            <div className="grid grid-cols-10 gap-2 text-xs font-semibold text-slate-500 px-2">
-                                <div className="col-span-3">Role / User</div>
-                                <div className="col-span-4">Email / Username</div>
-                                <div className="col-span-3">Password</div>
-                            </div>
-                            
-                            {credentials.map((cred, index) => (
-                                <div key={index} className="grid grid-cols-10 gap-2 items-center relative group">
-                                    <div className="col-span-3">
-                                        <input
-                                            type="text"
-                                            value={cred.role}
-                                            onChange={(e) => updateCred(index, 'role', e.target.value)}
-                                            placeholder="Admin"
-                                            className="w-full px-2 py-1.5 border border-slate-300 rounded text-sm focus:outline-none focus:ring-1 focus:ring-brand-500"
-                                        />
-                                    </div>
-                                    <div className="col-span-4">
-                                        <input
-                                            type="text"
-                                            value={cred.email}
-                                            onChange={(e) => updateCred(index, 'email', e.target.value)}
-                                            placeholder="admin@test.com"
-                                            className="w-full px-2 py-1.5 border border-slate-300 rounded text-sm focus:outline-none focus:ring-1 focus:ring-brand-500"
-                                        />
-                                    </div>
-                                    <div className="col-span-3 flex gap-2">
-                                        <input
-                                            type="text"
-                                            value={cred.password}
-                                            onChange={(e) => updateCred(index, 'password', e.target.value)}
-                                            placeholder="123456"
-                                            className="w-full px-2 py-1.5 border border-slate-300 rounded text-sm focus:outline-none focus:ring-1 focus:ring-brand-500"
-                                        />
-                                        {credentials.length > 1 && (
-                                            <button 
-                                                onClick={() => removeCred(index)}
-                                                className="text-slate-300 hover:text-red-500 p-1"
-                                            >
-                                                <Trash2 size={14} />
-                                            </button>
-                                        )}
-                                    </div>
-                                </div>
-                            ))}
-                        </div>
-                    </div>
-                </div>
-            );
+          return (
+            <div className="space-y-4">
+              <Field label="Title">
+                <input type="text" value={data.title || ''} onChange={(e) => onChange({ ...data, title: e.target.value })} className={INPUT} placeholder="e.g. Demo Credentials" />
+              </Field>
+              <Field label="Description (optional)">
+                <FormatArea>
+                  <input type="text" data-rich value={data.description || ''} onChange={(e) => onChange({ ...data, description: e.target.value })} className={INPUT} placeholder="Use these details to log in" />
+                </FormatArea>
+              </Field>
+              <Field label="Login link (optional)">
+                <input type="text" value={data.loginUrl || ''} onChange={(e) => onChange({ ...data, loginUrl: e.target.value })} className={INPUT} placeholder="https://your-demo-url.com/login" />
+              </Field>
+              {credentials.map((cred, index) => (
+                <Card key={index} title={cred.role || `Account ${index + 1}`} canRemove={credentials.length > 1} onRemove={() => onChange({ ...data, credentials: credentials.filter((_, i) => i !== index) })}>
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                    {[['role', 'Role / user', 'Admin'], ['email', 'Email / username', 'admin@demo.com'], ['password', 'Password', '123456']].map(([key, label, placeholder]) => (
+                      <Field key={key} label={label}>
+                        <input type="text" value={cred[key] || ''} onChange={(e) => updateCred(index, key, e.target.value)} className={INPUT} placeholder={placeholder} />
+                      </Field>
+                    ))}
+                  </div>
+                </Card>
+              ))}
+              <AddButton onClick={() => onChange({ ...data, credentials: [...credentials, { role: '', email: '', password: '' }] })}>Add account</AddButton>
+            </div>
+          );
         };
 
         const ImageEditor = ({ data, onChange }) => (
-          <div className="space-y-3">
-            <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">Image URL</label>
-              <input
-                type="text"
-                value={data.url || ''}
-                onChange={(e) => onChange({ ...data, url: e.target.value })}
-                className="w-full px-3 py-2 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-500"
-                placeholder="https://your-server.com/banner.jpg"
-              />
-              <p className="text-xs text-slate-500 mt-1">Must be a direct link to an image (JPG, PNG, GIF).</p>
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">Alt Text</label>
-              <input
-                type="text"
-                value={data.alt || ''}
-                onChange={(e) => onChange({ ...data, alt: e.target.value })}
-                className="w-full px-3 py-2 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-500"
-                placeholder="Description of image for SEO"
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">Link (Optional)</label>
-              <input
-                type="text"
-                value={data.link || ''}
-                onChange={(e) => onChange({ ...data, link: e.target.value })}
-                className="w-full px-3 py-2 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-500"
-                placeholder="https://example.com"
-              />
-            </div>
+          <div className="space-y-4">
+            <Thumb url={data.url} />
+            <Field label="Image URL" hint="A direct link to a JPG, PNG or GIF.">
+              <input type="text" value={data.url || ''} onChange={(e) => onChange({ ...data, url: e.target.value })} className={INPUT} placeholder="https://your-server.com/banner.jpg" />
+            </Field>
+            <Field label="Alt text">
+              <input type="text" value={data.alt || ''} onChange={(e) => onChange({ ...data, alt: e.target.value })} className={INPUT} placeholder="What the image shows" />
+            </Field>
+            <Field label="Link (optional)">
+              <input type="text" value={data.link || ''} onChange={(e) => onChange({ ...data, link: e.target.value })} className={INPUT} placeholder="https://example.com" />
+            </Field>
           </div>
         );
 
         const ImageRowEditor = ({ data, onChange }) => {
           const images = data.images || [{ url: '', alt: '', link: '' }, { url: '', alt: '', link: '' }];
-
-          const updateImage = (index, field, value) => {
-            const newImages = [...images];
-            newImages[index][field] = value;
-            onChange({ ...data, images: newImages });
-          };
-
-          const addImage = () => {
-            onChange({ ...data, images: [...images, { url: '', alt: '', link: '' }] });
-          };
-
-          const removeImage = (index) => {
-            if (images.length <= 1) return;
-            onChange({ ...data, images: images.filter((_, i) => i !== index) });
-          };
+          const updateImage = (index, key, value) => onChange({ ...data, images: images.map((img, i) => i === index ? { ...img, [key]: value } : img) });
 
           return (
             <div className="space-y-4">
-              <div className="flex justify-between items-center">
-                 <label className="text-sm font-medium text-slate-700">Images in Row (Table Layout)</label>
-                 <button 
-                  onClick={addImage}
-                  className="text-xs flex items-center gap-1 bg-brand-100 text-brand-700 px-3 py-1.5 rounded hover:bg-brand-200 font-medium"
-                >
-                  <Plus size={14} /> Add Image
-                </button>
-              </div>
-              
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <p className="text-xs text-slate-500">Images sit side by side in one row, each with equal width.</p>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 {images.map((img, index) => (
-                  <div key={index} className="border border-slate-200 p-3 rounded bg-slate-50 relative group">
-                    <button 
-                      onClick={() => removeImage(index)}
-                      className="absolute top-2 right-2 text-slate-400 hover:text-red-500 opacity-0 group-hover:opacity-100 transition-opacity"
-                      title="Remove Image"
-                    >
-                      <Trash2 size={14} />
-                    </button>
-                    <div className="space-y-2">
-                        <div>
-                            <label className="block text-xs font-semibold text-slate-500 mb-1">Image URL</label>
-                            <input
-                                type="text"
-                                value={img.url}
-                                onChange={(e) => updateImage(index, 'url', e.target.value)}
-                                className="w-full px-2 py-1.5 border border-slate-300 rounded text-sm focus:outline-none focus:ring-1 focus:ring-brand-500"
-                                placeholder="https://..."
-                            />
-                        </div>
-                        <div>
-                            <label className="block text-xs font-semibold text-slate-500 mb-1">Alt Text</label>
-                            <input
-                                type="text"
-                                value={img.alt}
-                                onChange={(e) => updateImage(index, 'alt', e.target.value)}
-                                className="w-full px-2 py-1.5 border border-slate-300 rounded text-sm focus:outline-none focus:ring-1 focus:ring-brand-500"
-                                placeholder="Image description"
-                            />
-                        </div>
-                        <div>
-                            <label className="block text-xs font-semibold text-slate-500 mb-1">Link (Optional)</label>
-                            <input
-                                type="text"
-                                value={img.link || ''}
-                                onChange={(e) => updateImage(index, 'link', e.target.value)}
-                                className="w-full px-2 py-1.5 border border-slate-300 rounded text-sm focus:outline-none focus:ring-1 focus:ring-brand-500"
-                                placeholder="https://..."
-                            />
-                        </div>
-                    </div>
-                  </div>
+                  <Card key={index} title={`Image ${index + 1}`} canRemove={images.length > 1} onRemove={() => onChange({ ...data, images: images.filter((_, i) => i !== index) })}>
+                    <Thumb url={img.url} />
+                    <Field label="Image URL">
+                      <input type="text" value={img.url || ''} onChange={(e) => updateImage(index, 'url', e.target.value)} className={INPUT} placeholder="https://..." />
+                    </Field>
+                    <Field label="Alt text">
+                      <input type="text" value={img.alt || ''} onChange={(e) => updateImage(index, 'alt', e.target.value)} className={INPUT} placeholder="What the image shows" />
+                    </Field>
+                    <Field label="Link (optional)">
+                      <input type="text" value={img.link || ''} onChange={(e) => updateImage(index, 'link', e.target.value)} className={INPUT} placeholder="https://..." />
+                    </Field>
+                  </Card>
                 ))}
               </div>
-              <div className="text-xs text-slate-500 bg-slate-100 p-2 rounded">
-                <strong>Note:</strong> These images will be arranged in a single row using a table. Each image will take up equal width.
-              </div>
+              <AddButton onClick={() => onChange({ ...data, images: [...images, { url: '', alt: '', link: '' }] })}>Add image</AddButton>
             </div>
           );
         };
 
         const TableEditor = ({ data, onChange }) => {
-          const rows = data.rows || [['Feature', 'Status']]; 
-
-          const updateCell = (rowIndex, colIndex, value) => {
-            const newRows = [...rows];
-            newRows[rowIndex][colIndex] = value;
-            onChange({ ...data, rows: newRows });
-          };
-
-          const addRow = () => {
-            const colCount = rows[0].length;
-            onChange({ ...data, rows: [...rows, new Array(colCount).fill('')] });
-          };
-
-          const addColumn = () => {
-            const newRows = rows.map(row => [...row, '']);
-            onChange({ ...data, rows: newRows });
-          };
-
-          const removeRow = (index) => {
-            if (rows.length <= 1) return;
-            const newRows = rows.filter((_, i) => i !== index);
-            onChange({ ...data, rows: newRows });
-          };
-
-          const removeColumn = (colIndex) => {
-            if (rows[0].length <= 1) return;
-            const newRows = rows.map(row => row.filter((_, index) => index !== colIndex));
-            onChange({ ...data, rows: newRows });
-          };
+          const rows = data.rows || [['Feature', 'Status']];
+          const columns = rows[0].length;
+          const updateCell = (r, c, value) => onChange({ ...data, rows: rows.map((row, i) => i === r ? row.map((cell, j) => j === c ? value : cell) : row) });
 
           return (
-            <div className="space-y-3 overflow-x-auto">
-              <FormatArea action={
-                <div className="flex gap-2">
-                  <button onClick={addRow} className="flex items-center gap-1 text-xs bg-brand-100 text-brand-700 px-2 py-1 rounded hover:bg-brand-200">
-                    <Plus size={12} /> Add Row
-                  </button>
-                  <button onClick={addColumn} className="flex items-center gap-1 text-xs bg-brand-100 text-brand-700 px-2 py-1 rounded hover:bg-brand-200">
-                    <Plus size={12} /> Add Column
-                  </button>
+            <div className="space-y-3">
+              <FormatArea>
+                <div className="overflow-x-auto">
+                  <table className="w-full border-separate" style={{ borderSpacing: '4px', minWidth: columns * 108 + 36 }}>
+                    <tbody>
+                      <tr>
+                        {rows[0].map((_, c) => (
+                          <td key={c}>
+                            <div className="flex items-center justify-between pl-1">
+                              <span className="text-[11px] font-semibold text-slate-400">Column {c + 1}</span>
+                              <RemoveButton title="Remove column" disabled={columns <= 1} onClick={() => onChange({ ...data, rows: rows.map(row => row.filter((_, j) => j !== c)) })} />
+                            </div>
+                          </td>
+                        ))}
+                        <td className="w-7" />
+                      </tr>
+                      {rows.map((row, r) => (
+                        <tr key={r}>
+                          {row.map((cell, c) => (
+                            <td key={c}>
+                              <input type="text" data-rich value={cell} onChange={(e) => updateCell(r, c, e.target.value)} className={`${INPUT} ${r === 0 ? '!bg-slate-100 font-bold' : ''}`} placeholder={r === 0 ? 'Header' : 'Value'} />
+                            </td>
+                          ))}
+                          <td className="w-7">
+                            <RemoveButton title="Remove row" disabled={rows.length <= 1} onClick={() => onChange({ ...data, rows: rows.filter((_, i) => i !== r) })} />
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
                 </div>
-              }>
-              <table className="w-full text-sm border-collapse">
-                <tr>
-                    {rows[0].map((_, colIndex) => (
-                      <td key={`col-action-${colIndex}`} className="p-1 text-center border-none">
-                        {rows[0].length > 1 && (
-                          <button 
-                            onClick={() => removeColumn(colIndex)}
-                            className="text-slate-300 hover:text-red-500 transition-colors p-1"
-                            title="Remove Column"
-                          >
-                            <Trash2 size={12} />
-                          </button>
-                        )}
-                      </td>
-                    ))}
-                    <td className="w-8"></td>
-                </tr>
-                {rows.map((row, rowIndex) => (
-                  <tr key={rowIndex}>
-                    {row.map((cell, colIndex) => (
-                      <td key={colIndex} className="p-1 border border-slate-200">
-                        <input
-                          type="text"
-                          data-rich
-                          value={cell}
-                          onChange={(e) => updateCell(rowIndex, colIndex, e.target.value)}
-                          className={`w-full p-1 focus:outline-none focus:bg-brand-50 ${rowIndex === 0 ? 'font-bold bg-slate-50' : ''}`}
-                          placeholder={rowIndex === 0 ? "Header" : "Data"}
-                        />
-                      </td>
-                    ))}
-                    <td className="w-8 border-none p-1 text-center">
-                      {rows.length > 1 && (
-                        <button onClick={() => removeRow(rowIndex)} className="text-red-300 hover:text-red-600">
-                          <Trash2 size={14} />
-                        </button>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </table>
               </FormatArea>
+              <div className="grid grid-cols-2 gap-2">
+                <AddButton onClick={() => onChange({ ...data, rows: [...rows, new Array(columns).fill('')] })}>Add row</AddButton>
+                <AddButton onClick={() => onChange({ ...data, rows: rows.map(row => [...row, '']) })}>Add column</AddButton>
+              </div>
             </div>
           );
         };
 
         const LogEditor = ({ data, onChange }) => {
           const logs = data.logs || [];
-
-          const addLog = () => {
-            onChange({
-              ...data,
-              logs: [{ version: '', date: '', changes: '' }, ...logs]
-            });
-          };
-
-          const updateLog = (index, field, value) => {
-            const newLogs = [...logs];
-            newLogs[index][field] = value;
-            onChange({ ...data, logs: newLogs });
-          };
-
-          const removeLog = (index) => {
-            const newLogs = logs.filter((_, i) => i !== index);
-            onChange({ ...data, logs: newLogs });
-          };
+          const updateLog = (index, key, value) => onChange({ ...data, logs: logs.map((log, i) => i === index ? { ...log, [key]: value } : log) });
 
           return (
             <div className="space-y-4">
-              <div className="flex justify-between items-center">
-                 <label className="text-sm font-medium text-slate-700">Versions</label>
-                 <button 
-                  onClick={addLog}
-                  className="text-xs flex items-center gap-1 bg-brand-100 text-brand-700 px-3 py-1.5 rounded hover:bg-brand-200 font-medium"
-                >
-                  <Plus size={14} /> Add Version
-                </button>
-              </div>
-              
-              <div className="space-y-4">
-                {logs.map((log, index) => (
-                  <div key={index} className="border border-slate-200 p-4 rounded-lg bg-slate-50 relative group">
-                    <button 
-                      onClick={() => removeLog(index)}
-                      className="absolute top-2 right-2 text-slate-400 hover:text-red-500 opacity-0 group-hover:opacity-100 transition-opacity"
-                      title="Remove Version"
-                    >
-                      <Trash2 size={14} />
-                    </button>
-                    <div className="grid grid-cols-2 gap-3 mb-3">
-                      <div>
-                        <label className="block text-xs font-semibold text-slate-500 mb-1">Version Number</label>
-                        <input
-                          type="text"
-                          value={log.version}
-                          onChange={(e) => updateLog(index, 'version', e.target.value)}
-                          placeholder="2.0.0"
-                          className="w-full px-2 py-1.5 border border-slate-300 rounded text-sm focus:ring-1 focus:ring-brand-500 focus:outline-none"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-xs font-semibold text-slate-500 mb-1">Release Title / Date</label>
-                        <input
-                          type="text"
-                          value={log.date}
-                          onChange={(e) => updateLog(index, 'date', e.target.value)}
-                          placeholder="CodeCanyon Release Update"
-                          className="w-full px-2 py-1.5 border border-slate-300 rounded text-sm focus:ring-1 focus:ring-brand-500 focus:outline-none"
-                        />
-                      </div>
-                    </div>
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-500 mb-1">Changelog Details (Markdown style)</label>
-                      <textarea
-                        value={log.changes}
-                        onChange={(e) => updateLog(index, 'changes', e.target.value)}
-                        placeholder="### Security & Configuration&#10;- Removed hardcoded API URL&#10;- Enhanced security"
-                        className="w-full px-3 py-2 border border-slate-300 rounded text-sm h-48 font-mono focus:ring-1 focus:ring-brand-500 focus:outline-none"
-                      />
+              <AddButton onClick={() => onChange({ ...data, logs: [{ version: '', date: '', changes: '' }, ...logs] })}>Add version</AddButton>
+              {logs.map((log, index) => (
+                <Card key={index} title={log.version ? `Version ${log.version}` : 'New version'} onRemove={() => onChange({ ...data, logs: logs.filter((_, i) => i !== index) })}>
+                  <div className="grid grid-cols-3 gap-3">
+                    <Field label="Version">
+                      <input type="text" value={log.version} onChange={(e) => updateLog(index, 'version', e.target.value)} className={INPUT} placeholder="2.0.0" />
+                    </Field>
+                    <div className="col-span-2">
+                      <Field label="Title / date">
+                        <input type="text" value={log.date} onChange={(e) => updateLog(index, 'date', e.target.value)} className={INPUT} placeholder="12 June 2026" />
+                      </Field>
                     </div>
                   </div>
-                ))}
-              </div>
+                  <Field label="Changes">
+                    <textarea value={log.changes} onChange={(e) => updateLog(index, 'changes', e.target.value)} className={`${TEXTAREA} h-36 font-mono text-xs leading-5`} placeholder={'- Added a new feature\n- Fixed a bug'} />
+                  </Field>
+                </Card>
+              ))}
             </div>
           );
         };
@@ -1921,48 +1652,29 @@
 
             return (
                 <div className="space-y-4">
-                    <div className="flex gap-2 flex-wrap">
-                        <button onClick={() => addBlockToGroup(BlockTypes.TITLE)} className="flex items-center gap-1 text-xs px-2 py-1 bg-slate-100 hover:bg-slate-200 rounded">
-                           <TypeIcon size={12} /> Title
-                        </button>
-                        <button onClick={() => addBlockToGroup(BlockTypes.SUBHEADING)} className="flex items-center gap-1 text-xs px-2 py-1 bg-slate-100 hover:bg-slate-200 rounded">
-                           <HeadingIcon size={12} /> Sub Heading
-                        </button>
-                        <button onClick={() => addBlockToGroup(BlockTypes.DETAILS)} className="flex items-center gap-1 text-xs px-2 py-1 bg-slate-100 hover:bg-slate-200 rounded">
-                           <FileText size={12} /> Text
-                        </button>
-                        <button onClick={() => addBlockToGroup(BlockTypes.IMAGE)} className="flex items-center gap-1 text-xs px-2 py-1 bg-slate-100 hover:bg-slate-200 rounded">
-                           <ImageIcon size={12} /> Image
-                        </button>
-                        <button onClick={() => addBlockToGroup(BlockTypes.TABLE)} className="flex items-center gap-1 text-xs px-2 py-1 bg-slate-100 hover:bg-slate-200 rounded">
-                           <TableIcon size={12} /> Table
-                        </button>
-                        <button onClick={() => addBlockToGroup(BlockTypes.LIST)} className="flex items-center gap-1 text-xs px-2 py-1 bg-slate-100 hover:bg-slate-200 rounded">
-                           <List size={12} /> List
-                        </button>
-                    </div>
-                    
-                    <div className="space-y-3 p-3 bg-slate-100 rounded-lg border border-slate-200">
-                        {groupBlocks.length === 0 && <div className="text-center text-xs text-slate-400 py-2">Empty Group</div>}
-                        {groupBlocks.map((block) => (
-                            <div key={block.id} className="bg-white p-3 rounded shadow-sm relative group/item">
-                                <button 
-                                    onClick={() => removeGroupBlock(block.id)}
-                                    className="absolute top-2 right-2 text-slate-300 hover:text-red-500 opacity-0 group-hover/item:opacity-100 transition-opacity"
-                                >
-                                    <Trash2 size={14} />
-                                </button>
-                                
-                                <div className="mb-2 text-[10px] font-bold text-slate-400 uppercase tracking-wide">{block.type}</div>
-                                
-                                {block.type === BlockTypes.TITLE && <TitleEditor data={block.data} onChange={(d) => updateGroupBlock(block.id, d)} />}
-                                {block.type === BlockTypes.SUBHEADING && <SubHeadingEditor data={block.data} onChange={(d) => updateGroupBlock(block.id, d)} />}
-                                {block.type === BlockTypes.DETAILS && <DetailsEditor data={block.data} onChange={(d) => updateGroupBlock(block.id, d)} />}
-                                {block.type === BlockTypes.IMAGE && <ImageEditor data={block.data} onChange={(d) => updateGroupBlock(block.id, d)} />}
-                                {block.type === BlockTypes.TABLE && <TableEditor data={block.data} onChange={(d) => updateGroupBlock(block.id, d)} />}
-                                {block.type === BlockTypes.LIST && <ListEditor data={block.data} onChange={(d) => updateGroupBlock(block.id, d)} />}
-                            </div>
-                        ))}
+                    <Field label="Add inside this group">
+                        <div className="grid grid-cols-3 gap-2">
+                            {[[BlockTypes.TITLE, 'Title'], [BlockTypes.SUBHEADING, 'Subtitle'], [BlockTypes.DETAILS, 'Text'], [BlockTypes.IMAGE, 'Image'], [BlockTypes.TABLE, 'Table'], [BlockTypes.LIST, 'List']].map(([type, label]) => {
+                                const Icon = BLOCK_ICONS[type];
+                                return (
+                                    <button key={type} type="button" onClick={() => addBlockToGroup(type)} className="h-9 flex items-center justify-center gap-1.5 text-xs font-medium text-slate-600 bg-white border border-slate-200 rounded-md hover:bg-brand-50 hover:border-brand-300 hover:text-brand-700">
+                                        <Icon size={13} /> {label}
+                                    </button>
+                                );
+                            })}
+                        </div>
+                    </Field>
+
+                    <div className="space-y-3">
+                        {groupBlocks.length === 0 && <div className="text-center text-xs text-slate-400 py-6 border border-dashed border-slate-300 rounded-lg">This group is empty</div>}
+                        {groupBlocks.map((block) => {
+                            const Editor = BLOCK_EDITORS[block.type];
+                            return (
+                                <Card key={block.id} title={getBlockLabel(block.type)} onRemove={() => removeGroupBlock(block.id)}>
+                                    {Editor && <Editor data={block.data} onChange={(d) => updateGroupBlock(block.id, d)} />}
+                                </Card>
+                            );
+                        })}
                     </div>
                 </div>
             );
@@ -1976,39 +1688,862 @@
             { id: '2', type: BlockTypes.DETAILS, data: { content: 'This is a description of your item. It is <strong>highly customizable</strong> and easy to use.' } }
         ];
 
-        // Pointer-based drag reordering. Native HTML5 drag and drop blocks the mouse
-        // wheel and barely auto-scrolls a nested container, so it is not used here.
-        function useDragReorder(setItems) {
-          const scrollRef = useRef(null); // the scrolling container
-          const listRef = useRef(null);   // the parent of the .draggable-item rows
+        // --- BUILDER: palette, live canvas and navigator ---
+        const blockIcon = (shapes) => (props) => <IconBase {...props}>{shapes}</IconBase>;
+        const BLOCK_ICONS = {
+          [BlockTypes.TITLE]: blockIcon(<path d="M4 12h8M4 18V6M12 18V6M17 12l3-2v8" />),
+          [BlockTypes.SUBHEADING]: blockIcon(<path d="M4 12h8M4 18V6M12 18V6M21 18h-4c0-4 4-3 4-6 0-1.5-2-2.5-4-1" />),
+          [BlockTypes.DETAILS]: blockIcon(<path d="M3 6h18M3 12h18M3 18h12" />),
+          [BlockTypes.LIST]: blockIcon(<path d="M9 6h12M9 12h12M9 18h12M4 6h.01M4 12h.01M4 18h.01" />),
+          [BlockTypes.IMAGE]: blockIcon(<React.Fragment><rect x="3" y="3" width="18" height="18" rx="2" /><circle cx="9" cy="9" r="2" /><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21" /></React.Fragment>),
+          [BlockTypes.IMAGE_ROW]: blockIcon(<React.Fragment><path d="M2 5v14M22 5v14" /><rect x="6" y="3" width="12" height="18" rx="2" /></React.Fragment>),
+          [BlockTypes.TABLE]: blockIcon(<React.Fragment><rect x="3" y="3" width="18" height="18" rx="2" /><path d="M3 9h18M3 15h18M12 3v18" /></React.Fragment>),
+          [BlockTypes.LOG]: blockIcon(<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8M3 3v5h5M12 7v5l4 2" />),
+          [BlockTypes.CREDENTIALS]: blockIcon(<React.Fragment><circle cx="7.5" cy="15.5" r="5.5" /><path d="m11.4 11.6 9.6-9.6M15.5 7.5l3 3L22 7l-3-3" /></React.Fragment>),
+          [BlockTypes.GROUP]: blockIcon(<path d="m12 2 10 5-10 5L2 7zM2 12l10 5 10-5M2 17l10 5 10-5" />),
+          [BlockTypes.BREAK_LINE]: blockIcon(<path d="M3 12h18M8 8l4-4 4 4M16 16l-4 4-4-4" />),
+        };
+
+        const PALETTE = [
+          ['Text', [
+            [BlockTypes.TITLE, 'Title / Heading', 'Page or section title'],
+            [BlockTypes.SUBHEADING, 'Sub Heading', 'Smaller section title'],
+            [BlockTypes.DETAILS, 'Details / HTML', 'Paragraphs and markup'],
+            [BlockTypes.LIST, 'List', 'Bullets or numbers'],
+          ]],
+          ['Media', [
+            [BlockTypes.IMAGE, 'Image', 'Banner or screenshot'],
+            [BlockTypes.IMAGE_ROW, 'Multi-Image Row', 'Images side by side'],
+          ]],
+          ['Data', [
+            [BlockTypes.TABLE, 'Data Table', 'Rows and columns'],
+            [BlockTypes.LOG, 'Change Log', 'Version history'],
+            [BlockTypes.CREDENTIALS, 'Credentials', 'Demo logins'],
+          ]],
+          ['Layout', [
+            [BlockTypes.GROUP, 'Group Block', 'Keep blocks together'],
+            [BlockTypes.BREAK_LINE, 'Break Line', 'Horizontal divider'],
+          ]],
+        ];
+
+        // The block library in the left sidebar: a list in the Editor, tiles in the Builder
+        const Palette = ({ tiles, onAdd, startDrag }) => {
+          const [query, setQuery] = useState('');
+          const wanted = query.trim().toLowerCase();
+          const groups = PALETTE
+            .map(([group, items]) => [group, items.filter(([, label, hint]) => `${group} ${label} ${hint}`.toLowerCase().includes(wanted))])
+            .filter(([, items]) => items.length);
+
+          return (
+            <div className="flex-1 min-h-0 flex flex-col">
+              <div className="px-4 pt-4 pb-1">
+                <div className="relative">
+                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"><SearchIcon size={15} /></span>
+                  <input
+                    type="search"
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    placeholder={tiles ? 'Search widgets' : 'Search blocks'}
+                    aria-label="Search blocks"
+                    className={`${INPUT} !pl-9 !bg-slate-50 focus:!bg-white`}
+                  />
+                </div>
+              </div>
+
+              <div className="flex-1 overflow-y-auto px-4 pb-4">
+                {groups.length === 0 && <p className="py-8 text-center text-xs text-slate-400">No block matches "{query}"</p>}
+                {groups.map(([group, items]) => (
+                  <section key={group} className="mt-4">
+                    <h3 className="mb-2 text-[11px] font-bold uppercase tracking-widest text-slate-400">{group}</h3>
+                    <div className={tiles ? 'grid grid-cols-2 xl:grid-cols-3 gap-2' : 'space-y-1'}>
+                      {items.map(([type, label, hint]) => {
+                        const Icon = BLOCK_ICONS[type];
+                        return (
+                          <button
+                            key={type}
+                            onClick={() => onAdd(type)}
+                            onPointerDown={(e) => startDrag(e, { type })}
+                            title={`${hint}. Click to add at the end, or drag into place.`}
+                            className={`group w-full select-none cursor-grab rounded-lg border bg-white transition-all hover:border-brand-400 hover:shadow-md ${
+                              tiles ? 'flex flex-col items-center gap-2 px-1.5 pt-3 pb-2.5 text-center border-slate-200' : 'flex items-center gap-3 p-1.5 text-left border-transparent'
+                            }`}
+                          >
+                            <span className="w-9 h-9 shrink-0 flex items-center justify-center rounded-lg bg-slate-100 text-slate-600 transition-colors group-hover:bg-brand-500 group-hover:text-white">
+                              <Icon size={18} />
+                            </span>
+                            {tiles ? (
+                              <span className="text-[11px] font-semibold leading-tight text-slate-600">{label}</span>
+                            ) : (
+                              <React.Fragment>
+                                <span className="flex-1 min-w-0">
+                                  <span className="block text-[13px] font-semibold leading-4 text-slate-700 truncate">{label}</span>
+                                  <span className="block text-[11px] leading-4 text-slate-400 truncate">{hint}</span>
+                                </span>
+                                <span className="text-slate-300 opacity-0 group-hover:opacity-100"><GripVertical size={14} /></span>
+                              </React.Fragment>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </section>
+                ))}
+              </div>
+
+              <div className="flex gap-2 px-4 py-3 border-t border-slate-100 text-[11px] leading-4 text-slate-500">
+                <span className="mt-0.5 text-brand-600"><ShieldIcon size={14} /></span>
+                <p>Pure HTML output. CodeCanyon forbids CSS, so none is generated.</p>
+              </div>
+            </div>
+          );
+        };
+
+        const newId = () => Date.now().toString() + Math.random().toString(36).slice(2, 6);
+
+        // Deep copy with fresh ids, including blocks inside a group
+        const cloneBlock = (block) => {
+          const copy = JSON.parse(JSON.stringify(block));
+          const renew = (item) => {
+            item.id = newId();
+            ((item.data && item.data.blocks) || []).forEach(renew);
+          };
+          renew(copy);
+          return copy;
+        };
+
+        // Scroll a block into view, only when it is out of sight
+        const reveal = (container, id) => {
+          const target = container && id != null && container.querySelector(`[data-block="${CSS.escape(String(id))}"]`);
+          if (!target) return;
+          const box = container.getBoundingClientRect();
+          const rect = target.getBoundingClientRect();
+          if (rect.bottom < box.top + 40 || rect.top > box.bottom - 60) {
+            container.scrollTo({ top: container.scrollTop + rect.top - box.top - 60, behavior: 'smooth' });
+          }
+        };
+
+        const createBlock = (type) => {
+          return {
+            id: newId(),
+            type,
+            data: type === BlockTypes.TABLE 
+              ? { rows: [['Feature', 'Description'], ['Responsive', 'Yes']] }
+              : type === BlockTypes.LOG
+              ? { logs: [{ version: '1.0.0', date: 'Initial Release', changes: '- First release' }] }
+              : type === BlockTypes.IMAGE_ROW
+              ? { images: [{ url: '', alt: '' }, { url: '', alt: '' }] }
+              : type === BlockTypes.CREDENTIALS
+              ? { title: 'Demo Credentials', description: '', loginUrl: '', credentials: [{ role: 'Admin', email: 'admin@demo.com', password: '123' }] }
+              : type === BlockTypes.SUBHEADING
+              ? { tag: 'h3', text: '' }
+              : type === BlockTypes.TITLE
+              ? { tag: 'h2', text: '' }
+              : type === BlockTypes.GROUP
+              ? { blocks: [] }
+              : type === BlockTypes.LIST
+              ? { title: 'Key Features', items: ['Feature 1', 'Feature 2'], listType: 'ul' }
+              : type === BlockTypes.BREAK_LINE
+              ? {}
+              : {}
+          };
+        };
+
+        const blockSummary = (block) => {
+          const data = block.data;
+          switch (block.type) {
+            case BlockTypes.TITLE:
+            case BlockTypes.SUBHEADING: return data.text || 'Empty heading';
+            case BlockTypes.DETAILS: return (data.content || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim() || 'Images / markup';
+            case BlockTypes.IMAGE: return data.alt || data.url || 'No image yet';
+            case BlockTypes.IMAGE_ROW: return `${(data.images || []).length} images`;
+            case BlockTypes.TABLE: return `${(data.rows || []).length} rows`;
+            case BlockTypes.LOG: return `${(data.logs || []).length} versions`;
+            case BlockTypes.CREDENTIALS: return data.title || 'Credentials';
+            case BlockTypes.GROUP: return `${(data.blocks || []).length} items inside`;
+            case BlockTypes.LIST: return data.title || `${(data.items || []).length} items`;
+            default: return 'Separator';
+          }
+        };
+
+        const DropLine = ({ position }) => (
+          <div className={`drop-line absolute ${position} left-0 right-0 z-20 h-1 rounded-full bg-brand-500 pointer-events-none`} />
+        );
+
+        const dropLines = (drag, index, count) => (
+          <React.Fragment>
+            {drag?.insertAt === index && <DropLine position="-top-1.5" />}
+            {drag?.insertAt === count && index === count - 1 && <DropLine position="-bottom-1.5" />}
+          </React.Fragment>
+        );
+
+        const emptyDrop = (drag) => (
+          <div className={`py-16 px-4 text-center text-sm border-2 border-dashed rounded-lg ${drag?.insertAt === 0 ? 'border-brand-500 bg-brand-50 text-brand-700' : 'border-slate-200 text-slate-400'}`}>
+            Drag a block here from the left
+          </div>
+        );
+
+        // Block list on the right of the Editor and the Builder
+        const Navigator = ({ blocks, drag, startDrag, selectedId, hoveredId, onHover, onSelect, onMove, onDuplicate, onRemove, onClose, className = '' }) => {
+          const listRef = useRef(null);
+          useEffect(() => reveal(listRef.current, selectedId), [selectedId]);
+          const action = "p-1 rounded text-slate-500 hover:bg-slate-100 disabled:opacity-30";
+          const run = (fn) => (e) => { e.stopPropagation(); fn(); };
+
+          return (
+            <aside className={`shrink-0 flex flex-col min-h-0 bg-white border-slate-200 ${className}`}>
+              <div className="px-4 py-3 border-b border-slate-100">
+                <h2 className="flex items-center justify-between text-sm font-bold text-slate-800">
+                  <span className="flex items-center gap-2"><List size={16} /> Structure</span>
+                  <span className="flex items-center gap-2 text-xs font-medium text-slate-400">
+                    {blocks.length} blocks
+                    {onClose && <button title="Hide structure" className="hover:text-slate-700" onClick={onClose}><ChevronRight size={16} /></button>}
+                  </span>
+                </h2>
+                <p className="text-xs text-slate-500 mt-1">Drag to reorder, click to jump.</p>
+              </div>
+              <div ref={listRef} data-drop-scroll className="flex-1 min-h-0 overflow-y-auto p-3 pb-16">
+                <div data-drop-list className="space-y-1.5 min-h-[200px]">
+                  {blocks.length === 0 && emptyDrop(drag)}
+                  {blocks.map((block, index) => {
+                    const Icon = BLOCK_ICONS[block.type] || FileText;
+                    const summary = blockSummary(block);
+                    return (
+                      <div
+                        key={block.id}
+                        data-block={block.id}
+                        className={`draggable-item group relative flex items-center gap-2 pl-1.5 pr-2 py-2 border rounded-lg cursor-grab select-none transition-colors ${
+                          drag?.from === index ? 'bg-brand-50 border-dashed border-brand-400 opacity-50'
+                            : selectedId === block.id ? 'bg-brand-50 border-brand-500'
+                            : hoveredId === block.id ? 'bg-brand-50 border-brand-200'
+                            : 'bg-white border-slate-200'
+                        }`}
+                        onPointerDown={(e) => startDrag(e, index)}
+                        onClick={() => onSelect(block.id)}
+                        onPointerEnter={() => onHover(block.id)}
+                        onPointerLeave={() => onHover(null)}
+                      >
+                        {dropLines(drag, index, blocks.length)}
+                        <span className="drag-handle touch-none text-slate-300 group-hover:text-slate-500"><GripVertical size={16} /></span>
+                        <span className="p-1.5 rounded bg-slate-100 text-slate-500 shrink-0"><Icon size={14} /></span>
+                        <span className="flex-1 min-w-0">
+                          <span className="block text-xs font-semibold text-slate-700 truncate">{block.name || getBlockLabel(block.type)}</span>
+                          <span className="block text-[11px] text-slate-400 truncate" title={summary}>{summary}</span>
+                        </span>
+                        {/* Actions sit over the text so names keep the full width until hovered */}
+                        <span className="absolute right-1 top-1/2 -translate-y-1/2 hidden group-hover:flex group-focus-within:flex items-center gap-0.5 p-0.5 rounded-md bg-white border border-slate-200 shadow-sm">
+                          <button title="Move up" disabled={index === 0} className={action} onClick={run(() => onMove(index, 'up'))}><MoveUp size={13} /></button>
+                          <button title="Move down" disabled={index === blocks.length - 1} className={action} onClick={run(() => onMove(index, 'down'))}><MoveDown size={13} /></button>
+                          <button title="Duplicate" className={action} onClick={run(() => onDuplicate(block.id))}><Copy size={13} /></button>
+                          <button title="Delete" className="p-1 rounded text-red-400 hover:bg-red-50 hover:text-red-600" onClick={run(() => onRemove(block.id))}><Trash2 size={13} /></button>
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </aside>
+          );
+        };
+
+        // --- ON-PAGE EDITING: change text and images directly on the Builder page ---
+        const OPEN_TAG = /^<(?:"[^"]*"|'[^']*'|[^'">])*>/;
+
+        const setAttr = (tag, name, value) => {
+          const attr = `${name}="${value.replace(/"/g, '&quot;')}"`;
+          const existing = new RegExp(`(\\s)${name}\\s*=\\s*("[^"]*"|'[^']*'|[^\\s>]+)`, 'i');
+          return existing.test(tag)
+            ? tag.replace(existing, (match, space) => space + attr)
+            : tag.replace(/\s*(\/?)>$/, (match, slash) => ` ${attr}${slash ? ' /' : ''}>`);
+        };
+
+        const readAttr = (tag, name) => {
+          const template = document.createElement('template');
+          template.innerHTML = tag;
+          return (template.content.firstElementChild && template.content.firstElementChild.getAttribute(name)) || '';
+        };
+
+        // Every <img> in a piece of HTML, with a function that returns the HTML with that image changed
+        const htmlImages = (source) => {
+          const { spans } = mapSource(source);
+          return spans.filter(span => span.name === 'img').map(img => {
+            const tag = source.slice(img.start, img.end);
+            const anchor = spans.filter(s => s.name === 'a' && s.start < img.start && s.end >= img.end).pop();
+            let anchorTag = null;
+            let ownsAnchor = false;
+            if (anchor) {
+              anchorTag = source.slice(anchor.start).match(OPEN_TAG)[0];
+              ownsAnchor = source.slice(anchor.start + anchorTag.length, anchor.end).replace(/<\/a\s*>$/i, '').trim() === tag;
+            }
+            return {
+              url: readAttr(tag, 'src'),
+              alt: readAttr(tag, 'alt'),
+              link: anchor ? readAttr(`${anchorTag}</a>`, 'href') : '',
+              canLink: !anchor || ownsAnchor, // a link shared with text is edited in the text
+              apply: ({ url, alt, link }) => {
+                const next = setAttr(setAttr(tag, 'src', url), 'alt', alt);
+                if (ownsAnchor) {
+                  const wrapped = link ? `${setAttr(anchorTag, 'href', link)}${next}</a>` : next;
+                  return source.slice(0, anchor.start) + wrapped + source.slice(anchor.end);
+                }
+                const wrapped = !anchor && link ? `<a href="${link.replace(/"/g, '%22')}">${next}</a>` : next;
+                return source.slice(0, img.start) + wrapped + source.slice(img.end);
+              },
+            };
+          });
+        };
+
+        // The images of a block, in the order they appear on the page. apply() returns new block data.
+        const imageList = (block) => {
+          const { type, data } = block;
+          const fields = ({ url = '', alt = '', link = '' }) => ({ url, alt, link, canLink: true });
+          if (type === BlockTypes.IMAGE) {
+            return [{ ...fields(data), apply: values => ({ ...data, ...values }) }];
+          }
+          if (type === BlockTypes.IMAGE_ROW) {
+            return (data.images || []).map((image, i) => ({
+              ...fields(image),
+              apply: values => ({ ...data, images: data.images.map((other, j) => j === i ? { ...other, ...values } : other) }),
+            })).filter(image => image.url);
+          }
+          if (type === BlockTypes.GROUP) {
+            return (data.blocks || []).flatMap((child, i) => imageList(child).filter(image => image.url).map(image => ({
+              ...image,
+              apply: values => ({ ...data, blocks: data.blocks.map((other, j) => j === i ? { ...other, data: image.apply(values) } : other) }),
+            })));
+          }
+          // Everything else keeps HTML in its text fields
+          const found = [];
+          const walk = (value, rebuild) => {
+            if (typeof value === 'string') {
+              if (value.includes('<img')) htmlImages(value).forEach(image => found.push({ ...image, apply: values => rebuild(image.apply(values)) }));
+            } else if (Array.isArray(value)) {
+              value.forEach((item, i) => walk(item, next => rebuild(value.map((other, j) => j === i ? next : other))));
+            } else if (value && typeof value === 'object') {
+              Object.keys(value).forEach(key => walk(value[key], next => rebuild({ ...value, [key]: next })));
+            }
+          };
+          walk(data, next => next);
+          return found;
+        };
+
+        // HTML typed into an editable element, without what the browser adds on its own
+        const cleanHtml = (element, original = '') => {
+          const copy = element.cloneNode(true);
+          copy.querySelectorAll('span[style], font').forEach(el => {
+            if (!el.hasAttribute('data-src')) el.replaceWith(...el.childNodes);
+          });
+          copy.querySelectorAll('[data-src], [draggable], [contenteditable]').forEach(el => {
+            ['data-src', 'draggable', 'contenteditable'].forEach(name => el.removeAttribute(name));
+          });
+          let html = copy.innerHTML
+            .replace(/<(\/?)b>/g, '<$1strong>')
+            .replace(/<(\/?)i>/g, '<$1em>')
+            .replace(/&amp;(?![a-zA-Z#]\w*;)/g, '&');
+          if (!original.includes('&nbsp;')) html = html.replace(/&nbsp;/g, ' ');
+          if (!/<br\s*\/?>\s*$/.test(original)) html = html.replace(/<br>\s*$/, '');
+          return html.trim();
+        };
+
+        // The page markup of a block, tagged so edits can be traced back to the data
+        const canvasHtml = (block) => {
+          if (block.type === BlockTypes.DETAILS) return mapSource(block.data.content || '').html;
+          if (block.type === BlockTypes.GROUP) {
+            return (block.data.blocks || []).map((child, i) => `<div data-child="${i}">${canvasHtml(child)}</div>`).join('');
+          }
+          return generateSingleBlockHTML(block);
+        };
+
+        // Finds the editable elements of a rendered block. write() stores one element's content in a data draft.
+        const bindBlock = (root, type, data, pick) => {
+          const bindings = [];
+          const bind = (el, write, options = {}) => el && bindings.push({ el, write: draft => write(pick(draft), el), ...options });
+          const children = Array.from(root.children).filter(el => el.tagName !== 'STYLE');
+          const first = tag => children.find(el => el.matches(tag));
+
+          switch (type) {
+            case BlockTypes.TITLE:
+            case BlockTypes.SUBHEADING:
+              bind(children[0], (d, el) => { d.text = cleanHtml(el); });
+              break;
+            case BlockTypes.LIST: {
+              if (data.title) bind(first('h3'), (d, el) => { d.title = cleanHtml(el); });
+              const list = first('ul, ol');
+              if (list) Array.from(list.children).forEach((li, i) => bind(li, (d, el) => { d.items[i] = cleanHtml(el, data.items[i]); }));
+              break;
+            }
+            case BlockTypes.TABLE: {
+              const table = first('table');
+              if (table) Array.from(table.rows).forEach((row, r) => Array.from(row.cells).forEach((cell, c) =>
+                bind(cell, (d, el) => { d.rows[r][c] = cleanHtml(el, data.rows[r][c]); })));
+              break;
+            }
+            case BlockTypes.CREDENTIALS: {
+              if (data.title) bind(first('h3'), (d, el) => { d.title = cleanHtml(el); });
+              if (data.description) bind(first('p'), (d, el) => { d.description = cleanHtml(el, data.description); }, { multiline: true });
+              const table = first('table');
+              const keys = ['role', 'email', 'password'];
+              if (table) Array.from(table.rows).slice(1).forEach((row, r) => Array.from(row.cells).forEach((cell, c) =>
+                bind(cell, (d, el) => { d.credentials[r][keys[c]] = cleanHtml(el); })));
+              break;
+            }
+            case BlockTypes.LOG:
+              bind(first('pre'), (d, el) => {
+                d.logs = el.textContent.split(/\n\n---\n\n(?=## )/).map(part => {
+                  const [head, ...rest] = part.split('\n');
+                  const title = head.match(/^## (.*?)(?: [–—] (.*))?$/);
+                  return title
+                    ? { version: title[1], date: title[2] || '', changes: rest.join('\n').replace(/^\n/, '') }
+                    : { version: '', date: '', changes: part };
+                });
+              }, { plain: true, multiline: true });
+              break;
+            case BlockTypes.GROUP:
+              (data.blocks || []).forEach((child, i) => {
+                bindings.push(...bindBlock(root.querySelector(`[data-child="${i}"]`), child.type, child.data, draft => pick(draft).blocks[i].data));
+              });
+              break;
+            case BlockTypes.DETAILS: {
+              const source = data.content || '';
+              const hasText = el => Array.from(el.childNodes).some(n => n.nodeType === Node.TEXT_NODE && n.textContent.trim());
+              // Text outside any tag: the whole content is one editable area
+              if (hasText(root)) {
+                const box = document.createElement('div');
+                box.innerHTML = mapSource(source).html;
+                Array.from(root.childNodes).filter(n => n.nodeName !== 'STYLE').forEach(n => n.remove());
+                root.append(box);
+                bind(box, (d, el) => { d.content = cleanHtml(el, source); }, { multiline: true });
+                break;
+              }
+              const { spans } = mapSource(source);
+              const walk = el => Array.from(el.children).forEach(child => {
+                if (child.tagName === 'STYLE') return;
+                const span = spans[child.getAttribute('data-src')];
+                const closed = span && new RegExp(`</${span.name}\\s*>$`, 'i').test(source.slice(span.start, span.end));
+                if (!closed || !hasText(child)) return walk(child);
+                const from = span.start + source.slice(span.start).match(OPEN_TAG)[0].length;
+                const to = source.lastIndexOf('</', span.end - 1);
+                // Only the edited part of the source is replaced, the rest stays as written
+                bind(child, (d, node) => { d.splices.push({ from, to, html: cleanHtml(node, source.slice(from, to)) }); },
+                  { multiline: !/^(h[1-6]|li|th|td|a)$/.test(span.name), pre: span.name === 'pre' });
+              });
+              walk(root);
+              break;
+            }
+          }
+          return bindings;
+        };
+
+        // Applies what was typed (in the edited elements) to a copy of the data the page was rendered from
+        const composeData = (base, edited) => {
+          const draft = JSON.parse(JSON.stringify(base));
+          const addSplices = data => { data.splices = []; (data.blocks || []).forEach(child => addSplices(child.data)); };
+          addSplices(draft);
+          edited.forEach(binding => binding.write(draft));
+          const applySplices = data => {
+            let content = data.content;
+            data.splices.sort((a, b) => b.from - a.from).forEach(({ from, to, html }) => {
+              content = content.slice(0, from) + html + content.slice(to);
+            });
+            if (data.splices.length) data.content = content;
+            delete data.splices;
+            (data.blocks || []).forEach(child => applySplices(child.data));
+          };
+          applySplices(draft);
+          return draft;
+        };
+
+        // A block drawn like on the item page, whose text can be typed into while it is selected
+        const EditableBlock = ({ block, editing, onChange }) => {
+          const hostRef = useRef(null);
+          const state = useRef({ bindings: [], edited: new Set(), shown: null, base: null, pending: null });
+          const latest = useRef({});
+          latest.current = { block, editing, onChange };
+          const html = generateSingleBlockHTML(block);
+
+          useEffect(() => {
+            const root = hostRef.current.shadowRoot || hostRef.current.attachShadow({ mode: 'open' });
+            const owner = node => state.current.bindings.find(binding => binding.el === node || binding.el.contains(node));
+
+            root.addEventListener('input', (e) => {
+              const binding = owner(e.target);
+              if (!binding) return;
+              const { block, onChange } = latest.current;
+              state.current.edited.add(binding);
+              const data = composeData(state.current.base, state.current.edited);
+              // Remember our own output, so the page is not redrawn under the cursor
+              state.current.shown = generateSingleBlockHTML({ ...block, data });
+              onChange(data);
+            });
+            root.addEventListener('keydown', (e) => {
+              const binding = owner(e.target);
+              if (!binding) return;
+              if (e.key === 'Escape') { e.stopPropagation(); binding.el.blur(); }
+              if (e.key === 'Enter' && !binding.plain) {
+                e.preventDefault();
+                if (binding.pre) document.execCommand('insertText', false, '\n');
+                else if (binding.multiline) document.execCommand('insertLineBreak');
+                else binding.el.blur();
+              }
+            });
+            root.addEventListener('paste', (e) => {
+              e.preventDefault();
+              document.execCommand('insertText', false, e.clipboardData.getData('text/plain'));
+            });
+            root.addEventListener('click', (e) => {
+              if (e.target.closest('a')) e.preventDefault();
+              if (!latest.current.editing) state.current.pending = { node: e.target, x: e.clientX, y: e.clientY };
+            });
+          }, []);
+
+          useEffect(() => {
+            const root = hostRef.current.shadowRoot;
+            if (state.current.shown !== html) {
+              root.innerHTML = `<style>${CC_ITEM_CSS}:host { padding: 0; overflow: visible; }
+                [contenteditable] { cursor: text; outline: 1px dashed transparent; outline-offset: 2px; min-width: 1em; }
+                [contenteditable]:hover { outline-color: #a8cc78; }
+                [contenteditable]:focus { outline: 2px solid #5f9023; }
+                [contenteditable]:empty::before { content: "Type here"; color: #aaa; }
+                img { cursor: pointer; } img:hover { outline: 2px solid #5f9023; outline-offset: 1px; }
+              </style>${canvasHtml(block)}`;
+              root.querySelectorAll('img, a').forEach(el => el.setAttribute('draggable', 'false'));
+              state.current.bindings = bindBlock(root, block.type, block.data, draft => draft);
+              state.current.edited = new Set();
+              state.current.base = block.data;
+              state.current.shown = html;
+            }
+
+            const { bindings, pending } = state.current;
+            bindings.forEach(({ el, plain }) => {
+              if (editing) el.setAttribute('contenteditable', plain ? 'plaintext-only' : 'true');
+              else el.removeAttribute('contenteditable');
+            });
+
+            // The click that selected the block also puts the cursor where it landed
+            if (editing && pending) {
+              state.current.pending = null;
+              const target = bindings.find(binding => binding.el.contains(pending.node));
+              if (!target) return;
+              target.el.focus({ preventScroll: true });
+              const caret = document.caretPositionFromPoint && document.caretPositionFromPoint(pending.x, pending.y, { shadowRoots: [root] });
+              if (caret && target.el.contains(caret.offsetNode)) {
+                const selection = root.getSelection ? root.getSelection() : window.getSelection();
+                selection.setBaseAndExtent(caret.offsetNode, caret.offset, caret.offsetNode, caret.offset);
+              }
+            }
+          }, [html, editing]);
+
+          return <div ref={hostRef} />;
+        };
+
+        // Bold, italic and link buttons, docked at the top of the page so they never cover content
+        const TextToolbar = ({ field, area, onClose }) => {
+          const [link, setLink] = useState(null);
+          const rect = area.getBoundingClientRect();
+          const root = field.getRootNode();
+          const selection = () => (root.getSelection ? root.getSelection() : window.getSelection());
+
+          const format = (command, value) => {
+            document.execCommand('styleWithCSS', false, false);
+            document.execCommand(command, false, value);
+          };
+          const openLink = () => {
+            const current = selection();
+            if (!current.rangeCount) return;
+            const range = current.getRangeAt(0).cloneRange();
+            const node = range.commonAncestorContainer;
+            const anchor = (node.nodeType === 1 ? node : node.parentElement).closest('a');
+            if (anchor) range.selectNodeContents(anchor);
+            setLink({ range, url: anchor ? anchor.getAttribute('href') : '', exists: !!anchor });
+          };
+          const finishLink = (url) => {
+            field.focus({ preventScroll: true });
+            const current = selection();
+            current.removeAllRanges();
+            current.addRange(link.range);
+            if (url === '') format('unlink');
+            else if (url) {
+              const address = /^[\w-]+(\.[\w-]+)+([/?#].*)?$/.test(url) ? `https://${url}` : url;
+              if (link.range.collapsed) format('insertHTML', `<a href="${address.replace(/"/g, '%22')}">${escapeHtml(address)}</a>`);
+              else format('createLink', address);
+            }
+            setLink(null);
+          };
+
+          const button = "flex items-center justify-center w-7 h-7 rounded hover:bg-white/15";
+          return (
+            <div
+              className="text-toolbar fixed z-40 -translate-x-1/2 flex items-center gap-0.5 p-1 rounded-lg bg-slate-800 text-white shadow-xl"
+              style={{ left: rect.left + rect.width / 2, top: rect.top + 8 }}
+              onMouseDown={(e) => { if (e.target.tagName !== 'INPUT') e.preventDefault(); }}
+            >
+              {link ? (
+                <React.Fragment>
+                  <input
+                    autoFocus
+                    value={link.url}
+                    onChange={(e) => setLink({ ...link, url: e.target.value })}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') { e.preventDefault(); finishLink(link.url.trim() || null); }
+                      if (e.key === 'Escape') { e.stopPropagation(); finishLink(null); }
+                    }}
+                    placeholder="https://..."
+                    className="w-56 h-7 px-2 rounded text-xs text-slate-800 focus:outline-none"
+                  />
+                  <button className="h-7 px-2 rounded text-xs font-semibold hover:bg-white/15" onClick={() => finishLink(link.url.trim() || null)}>Apply</button>
+                  {link.exists && <button className="h-7 px-2 rounded text-xs text-red-300 hover:bg-white/15" onClick={() => finishLink('')}>Unlink</button>}
+                </React.Fragment>
+              ) : (
+                <React.Fragment>
+                  <button className={button} title="Bold (Ctrl+B)" onClick={() => format('bold')}><Bold size={14} /></button>
+                  <button className={button} title="Italic (Ctrl+I)" onClick={() => format('italic')}><Italic size={14} /></button>
+                  <button className={button} title="Link" onClick={openLink}><LinkIcon size={14} /></button>
+                  <button className={button} title="Done" onClick={() => { field.blur(); onClose(); }}><Check size={14} /></button>
+                </React.Fragment>
+              )}
+            </div>
+          );
+        };
+
+        // Address, alt text and link of one image; saved when a field is left or Enter is pressed
+        const ImageFields = ({ value, onChange }) => {
+          const [draft, setDraft] = useState(value);
+          useEffect(() => setDraft(value), [value.url, value.alt, value.link]);
+
+          const save = () => {
+            const next = { url: draft.url.trim(), alt: draft.alt, link: (draft.link || '').trim() };
+            if (next.url !== value.url || next.alt !== value.alt || next.link !== value.link) onChange(next);
+          };
+          const input = (key, placeholder) => (
+            <input
+              type="text"
+              value={draft[key] || ''}
+              onChange={(e) => setDraft({ ...draft, [key]: e.target.value })}
+              onBlur={save}
+              onKeyDown={(e) => { if (e.key === 'Enter') save(); }}
+              placeholder={placeholder}
+              className={INPUT}
+            />
+          );
+
+          return (
+            <div className="space-y-3">
+              <Thumb url={draft.url} />
+              <Field label="Image URL">{input('url', 'https://your-server.com/image.png')}</Field>
+              <Field label="Alt text">{input('alt', 'What the image shows')}</Field>
+              {value.canLink !== false && <Field label="Link (optional)">{input('link', 'https://...')}</Field>}
+            </div>
+          );
+        };
+
+        // The live page in the middle of the Builder
+        const BuilderCanvas = ({ blocks, drag, startDrag, selectedId, hoveredId, onHover, onSelect, onDuplicate, onRemove, onChange }) => {
+          const [zoom, setZoom] = useState(1);
+          const pageRef = useRef(null);
+          const canvasRef = useRef(null);
+
+          // Keep the real 616px layout and shrink it when there is less room
+          useEffect(() => {
+            const observer = new ResizeObserver(([entry]) => setZoom(Math.min(entry.contentRect.width / 616, 1)));
+            observer.observe(pageRef.current);
+            return () => observer.disconnect();
+          }, []);
+
+          useEffect(() => reveal(canvasRef.current, selectedId), [selectedId]);
+
+          const [field, setField] = useState(null); // text being typed into
+          const [picked, setPicked] = useState(null); // image being changed
+
+          useEffect(() => {
+            if (picked && picked.id !== selectedId) setPicked(null);
+          }, [selectedId]);
+
+          const pickedBlock = picked && blocks.find(b => b.id === picked.id);
+          const pickedImage = pickedBlock && imageList(pickedBlock)[picked.index];
+
+          const clickBlock = (e, block) => {
+            onSelect(block.id);
+            const node = e.nativeEvent.composedPath()[0];
+            if (node.tagName === 'IMG' && node.getRootNode() !== document) {
+              const index = Array.from(node.getRootNode().querySelectorAll('img')).indexOf(node);
+              setPicked({ id: block.id, index, rect: node.getBoundingClientRect() });
+            } else if (node.closest('[data-empty-image]')) {
+              setPicked({ id: block.id, index: 0, rect: node.getBoundingClientRect() });
+            } else {
+              setPicked(null);
+            }
+          };
+
+          const trackField = (e) => {
+            const node = e.nativeEvent.composedPath()[0];
+            if (node.isContentEditable) {
+              setField(node.getAttribute('contenteditable') === 'true' ? node : null);
+              setPicked(null);
+            }
+          };
+
+          const tool = "p-1 rounded hover:bg-white/20";
+          const run = (fn) => (e) => { e.stopPropagation(); fn(); };
+          const atEnd = drag && drag.insertAt === blocks.length;
+
+          return (
+            <div className="flex-1 min-w-0 flex flex-col">
+            <div
+              ref={canvasRef}
+              data-drop-scroll
+              className="flex-1 min-h-0 overflow-y-auto px-4 py-6 bg-slate-100"
+              onClick={(e) => { if (!e.target.closest('[data-block]')) { onSelect(null); setPicked(null); } }}
+              onFocus={trackField}
+              onBlur={(e) => {
+                // The toolbar's link box takes the focus without ending the edit
+                if (!(e.relatedTarget && e.relatedTarget.closest && e.relatedTarget.closest('.text-toolbar'))) setField(null);
+              }}
+              onScroll={() => setPicked(null)}
+            >
+              <div className="mx-auto w-full max-w-[680px] bg-white border border-slate-200 shadow-sm px-8 py-8">
+                <div ref={pageRef}>
+                  <div data-drop-list className="w-[616px] mx-auto" style={{ zoom }}>
+                    {blocks.map((block, index) => {
+                      const html = generateSingleBlockHTML(block);
+                      const isDragged = drag?.from === index;
+                      const isSelected = selectedId === block.id;
+                      const isHovered = !drag && hoveredId === block.id;
+                      return (
+                        // No padding or border here: margins between blocks must collapse as on the real page
+                        <div
+                          key={block.id}
+                          data-block={block.id}
+                          className={`draggable-item relative ${isSelected ? '' : 'cursor-grab select-none'} ${block.type === BlockTypes.BREAK_LINE ? 'flow-root' : ''} ${isDragged ? 'opacity-40' : ''}`}
+                          onPointerDown={(e) => startDrag(e, index)}
+                          onClick={(e) => clickBlock(e, block)}
+                          onPointerEnter={() => onHover(block.id)}
+                          onPointerLeave={() => onHover(null)}
+                        >
+                          {dropLines(drag, index, blocks.length)}
+                          <div className={`absolute -inset-x-3 -inset-y-1 z-10 rounded border-2 pointer-events-none ${
+                            isDragged ? 'border-dashed border-brand-400' : isSelected ? 'border-brand-500' : isHovered ? 'border-brand-300' : 'border-transparent'
+                          }`} />
+                          {(isHovered || (isSelected && !drag)) && (
+                            <div className="absolute -top-4 right-0 z-30 flex items-center gap-1 pl-2 pr-1 py-0.5 rounded-md bg-brand-600 text-white text-[11px] shadow-md cursor-default font-sans">
+                              <span className="drag-handle touch-none cursor-grab" title="Drag to move"><GripVertical size={14} /></span>
+                              <span className="mr-1">{block.name || getBlockLabel(block.type)}</span>
+                              <button className={tool} title="Edit" onClick={run(() => onSelect(block.id))}><Edit2 size={13} /></button>
+                              <button className={tool} title="Duplicate" onClick={run(() => onDuplicate(block.id))}><Copy size={13} /></button>
+                              <button className={tool} title="Delete" onClick={run(() => onRemove(block.id))}><Trash2 size={13} /></button>
+                            </div>
+                          )}
+                          {html.trim()
+                            ? <EditableBlock block={block} editing={isSelected && !drag} onChange={(data) => onChange(block.id, data)} />
+                            : block.type === BlockTypes.IMAGE
+                            ? <div data-empty-image className="my-2 py-8 flex items-center justify-center gap-2 text-sm text-slate-500 border border-dashed border-slate-300 rounded cursor-pointer hover:border-brand-500 hover:text-brand-700"><ImageIcon size={18} /> Click to add an image</div>
+                            : <div className="my-2 py-4 text-center text-xs text-slate-400 border border-dashed border-slate-200 rounded">Empty {getBlockLabel(block.type)}</div>}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+                {/* Always-visible drop target below the last block */}
+                <div className={`mt-6 py-8 flex flex-col items-center gap-2 text-sm border-2 border-dashed rounded-lg ${atEnd ? 'border-brand-500 bg-brand-50 text-brand-700' : 'border-slate-200 text-slate-400'}`}>
+                  <Plus size={20} />
+                  Drag a widget here
+                </div>
+              </div>
+              <div className="h-16" />
+            </div>
+              {field && field.isConnected && <TextToolbar field={field} area={canvasRef.current} onClose={() => setField(null)} />}
+              {pickedImage && (
+                <div
+                  className="fixed z-40 w-72 max-h-[80vh] overflow-y-auto p-3 rounded-xl bg-white border border-slate-200 shadow-2xl"
+                  style={{
+                    left: Math.max(8, Math.min(picked.rect.left, window.innerWidth - 300)),
+                    top: Math.max(8, Math.min(picked.rect.top + 12, window.innerHeight - 440)),
+                  }}
+                >
+                  <div className="flex items-center justify-between mb-3">
+                    <h4 className="text-sm font-bold text-slate-800">Change image</h4>
+                    <button onClick={() => setPicked(null)} className="text-xs font-semibold text-brand-600 hover:text-brand-700">Done</button>
+                  </div>
+                  <ImageFields key={`${picked.id}-${picked.index}`} value={pickedImage} onChange={(values) => onChange(pickedBlock.id, pickedImage.apply(values))} />
+                </div>
+              )}
+            </div>
+          );
+        };
+
+        // The form for one block, shared by the Editor cards and the Builder panel
+        const BLOCK_EDITORS = {
+          [BlockTypes.TITLE]: TitleEditor,
+          [BlockTypes.SUBHEADING]: SubHeadingEditor,
+          [BlockTypes.DETAILS]: DetailsEditor,
+          [BlockTypes.IMAGE]: ImageEditor,
+          [BlockTypes.IMAGE_ROW]: ImageRowEditor,
+          [BlockTypes.TABLE]: TableEditor,
+          [BlockTypes.LOG]: LogEditor,
+          [BlockTypes.CREDENTIALS]: CredentialsEditor,
+          [BlockTypes.GROUP]: GroupEditor,
+          [BlockTypes.LIST]: ListEditor,
+        };
+
+        const BlockEditor = ({ block, onChange }) => {
+          const Editor = BLOCK_EDITORS[block.type];
+          if (Editor) return <Editor data={block.data} onChange={onChange} />;
+          return (
+            <div className="p-4 text-center text-slate-400">
+              <hr className="border-t-2 border-dashed border-slate-200 my-2" />
+              <span className="text-xs uppercase font-bold tracking-wider">Horizontal Line Separator</span>
+            </div>
+          );
+        };
+
+        // Pointer-based dragging. Native HTML5 drag and drop blocks the mouse wheel
+        // and barely auto-scrolls a nested container, so it is not used here.
+        // Drop lists are marked [data-drop-list] and their scroller [data-drop-scroll].
+        // The source is a block index (reorder) or { type } (a new block from the sidebar).
+        function useDragReorder(setItems, createItem, onCreated) {
           const stopRef = useRef(null);
           const [drag, setDrag] = useState(null);
 
           useEffect(() => () => stopRef.current && stopRef.current(), []);
 
-          const startDrag = (e, from) => {
+          const startDrag = (e, source) => {
+            const isNew = typeof source !== 'number';
             if (e.button !== 0 || stopRef.current) return;
-            if (e.target.closest('button, a, input, textarea, .cc-preview')) return;
-            // On touch screens only the grip drags, so swiping a row still scrolls
+            const control = e.target.closest('button, a, input, textarea, select, .cc-preview');
+            if (control && control !== e.currentTarget) return;
+            if (e.nativeEvent.composedPath().some(node => node.isContentEditable)) return;
+            // On touch screens only a grip drags, so swiping still scrolls
             if (e.pointerType !== 'mouse' && !e.target.closest('.drag-handle')) return;
+            if (!document.querySelector('[data-drop-list]')) return;
 
-            const rect = e.currentTarget.getBoundingClientRect();
             const origin = { x: e.clientX, y: e.clientY };
             const pointer = { ...origin };
             let active = false;
-            let insertAt = from;
+            let insertAt = null;
             let frame;
 
-            const findInsertAt = () =>
-              Array.from(listRef.current.querySelectorAll('.draggable-item')).filter(row => {
-                const r = row.getBoundingClientRect();
-                return r.top + r.height / 2 < pointer.y;
-              }).length;
+            const scrollerOf = (list) => list.closest('[data-drop-scroll]') || list;
 
-            // Runs every frame, so the drop position also follows wheel scrolling
-            const tick = () => {
+            const findList = () => {
+              // Lists that are hidden at this screen width do not count
+              const lists = Array.from(document.querySelectorAll('[data-drop-list]')).filter(list => list.getClientRects().length);
+              const covers = (list, checkY) => {
+                const r = scrollerOf(list).getBoundingClientRect();
+                return pointer.x >= r.left && pointer.x <= r.right && (!checkY || (pointer.y >= r.top && pointer.y <= r.bottom));
+              };
+              return lists.find(list => covers(list, true))
+                || lists.find(list => covers(list, false))
+                || (!isNew && lists.length === 1 ? lists[0] : null);
+            };
+
+            const findInsertAt = (list) => list
+              ? Array.from(list.querySelectorAll('.draggable-item')).filter(row => {
+                  const r = row.getBoundingClientRect();
+                  return r.top + r.height / 2 < pointer.y;
+                }).length
+              : null;
+
+            const autoScroll = (list) => {
               // On narrow screens the whole page scrolls instead of the container
-              const container = scrollRef.current;
+              const container = scrollerOf(list);
               const ownScroll = container.scrollHeight > container.clientHeight;
               const scroller = ownScroll ? container : document.scrollingElement;
               const box = ownScroll ? container.getBoundingClientRect() : { top: 0, bottom: window.innerHeight };
@@ -2017,15 +2552,21 @@
               const below = pointer.y - (box.bottom - edge);
               if (above > 0) scroller.scrollTop -= Math.ceil(Math.min(above, edge) / 4);
               if (below > 0) scroller.scrollTop += Math.ceil(Math.min(below, edge) / 4);
+            };
 
-              insertAt = findInsertAt();
-              setDrag({
-                from,
+            // Runs every frame, so the drop position also follows wheel scrolling
+            const tick = () => {
+              const list = findList();
+              if (list) autoScroll(list);
+              insertAt = findInsertAt(list);
+              const next = {
+                from: isNew ? null : source,
+                type: isNew ? source.type : null,
                 insertAt,
-                left: rect.left + pointer.x - origin.x,
-                top: rect.top + pointer.y - origin.y,
-                width: rect.width,
-              });
+                x: pointer.x,
+                y: pointer.y,
+              };
+              setDrag(prev => prev && prev.insertAt === next.insertAt && prev.x === next.x && prev.y === next.y ? prev : next);
               frame = requestAnimationFrame(tick);
             };
 
@@ -2052,16 +2593,30 @@
             };
 
             const onUp = (ev) => {
-              pointer.y = ev.clientY;
-              insertAt = findInsertAt(); // the last frame may be behind the pointer
-              const to = insertAt > from ? insertAt - 1 : insertAt;
-              if (active && to !== from) {
-                setItems(items => {
-                  const next = [...items];
-                  const [moved] = next.splice(from, 1);
-                  next.splice(to, 0, moved);
-                  return next;
-                });
+              if (active) {
+                // The click that follows a drag must not press anything
+                const swallow = (click) => { click.stopPropagation(); click.preventDefault(); };
+                window.addEventListener('click', swallow, true);
+                setTimeout(() => window.removeEventListener('click', swallow, true), 0);
+
+                pointer.x = ev.clientX;
+                pointer.y = ev.clientY;
+                insertAt = findInsertAt(findList()); // the last frame may be behind the pointer
+                const target = insertAt;
+                if (target !== null) {
+                  const created = isNew ? createItem(source.type) : null;
+                  setItems(items => {
+                    const next = [...items];
+                    if (isNew) {
+                      next.splice(target, 0, created);
+                    } else {
+                      const [moved] = next.splice(source, 1);
+                      next.splice(target > source ? target - 1 : target, 0, moved);
+                    }
+                    return next;
+                  });
+                  if (created && onCreated) onCreated(created);
+                }
               }
               stop();
             };
@@ -2075,15 +2630,14 @@
             stopRef.current = stop;
           };
 
-          return { drag, startDrag, scrollRef, listRef };
+          return { drag, startDrag };
         }
 
         function CodeCanyonGenerator() {
           const [blocks, setBlocks] = useState(DEFAULT_BLOCKS);
-          const [activeTab, setActiveTab] = useState('editor'); // 'editor', 'structure', 'preview', 'code'
+          const [activeTab, setActiveTab] = useState('editor'); // 'editor', 'builder', 'preview', 'code'
           const [copied, setCopied] = useState(false);
           const [tempCode, setTempCode] = useState(''); // For the Source Code editor
-          const [expandedIds, setExpandedIds] = useState(new Set()); // Track expanded structure items
           const [previewModeIds, setPreviewModeIds] = useState({}); // Track which blocks are in preview mode
           
           // New states for the Update button animation
@@ -2094,8 +2648,26 @@
           const [isSaving, setIsSaving] = useState(false);
           const [isLoaded, setIsLoaded] = useState(false);
 
-          // Drag and Drop for Structure View
-          const { drag, startDrag, scrollRef, listRef } = useDragReorder(setBlocks);
+          // Selection shared by the canvas, the Structure list and the settings panel
+          const [selectedId, setSelectedId] = useState(null);
+          const [hoveredId, setHoveredId] = useState(null);
+          const [showNavigator, setShowNavigator] = useState(true);
+          const cardsRef = useRef(null);
+
+          // Drag and Drop for the Editor and Builder views
+          const { drag, startDrag } = useDragReorder(setBlocks, createBlock, (block) => setSelectedId(block.id));
+
+          useEffect(() => reveal(cardsRef.current, selectedId), [selectedId]);
+
+          // Escape closes the Builder's settings panel (not while typing)
+          useEffect(() => {
+            if (activeTab !== 'builder') return;
+            const onKey = (e) => {
+              if (e.key === 'Escape' && !drag && !e.target.closest('input, textarea, select') && !e.composedPath()[0].isContentEditable) setSelectedId(null);
+            };
+            window.addEventListener('keydown', onKey);
+            return () => window.removeEventListener('keydown', onKey);
+          }, [activeTab, drag]);
 
           // --- Load from LocalStorage on Mount ---
           useEffect(() => {
@@ -2135,30 +2707,16 @@
           };
 
           const addBlock = (type) => {
-            const newBlock = {
-              id: Date.now().toString(),
-              type,
-              data: type === BlockTypes.TABLE 
-                ? { rows: [['Feature', 'Description'], ['Responsive', 'Yes']] }
-                : type === BlockTypes.LOG
-                ? { logs: [{ version: '1.0.0', date: 'Initial Release', changes: '- First release' }] }
-                : type === BlockTypes.IMAGE_ROW
-                ? { images: [{ url: '', alt: '' }, { url: '', alt: '' }] }
-                : type === BlockTypes.CREDENTIALS
-                ? { title: 'Demo Credentials', description: '', loginUrl: '', credentials: [{ role: 'Admin', email: 'admin@demo.com', password: '123' }] }
-                : type === BlockTypes.SUBHEADING
-                ? { tag: 'h3', text: '' }
-                : type === BlockTypes.TITLE
-                ? { tag: 'h2', text: '' }
-                : type === BlockTypes.GROUP
-                ? { blocks: [] }
-                : type === BlockTypes.LIST
-                ? { title: 'Key Features', items: ['Feature 1', 'Feature 2'], listType: 'ul' }
-                : type === BlockTypes.BREAK_LINE
-                ? {}
-                : {}
-            };
-            setBlocks([...blocks, newBlock]);
+            const block = createBlock(type);
+            setBlocks([...blocks, block]);
+            setSelectedId(block.id);
+          };
+
+          const duplicateBlock = (id) => {
+            const index = blocks.findIndex(b => b.id === id);
+            const copy = cloneBlock(blocks[index]);
+            setBlocks([...blocks.slice(0, index + 1), copy, ...blocks.slice(index + 1)]);
+            setSelectedId(copy.id);
           };
 
           const updateBlock = (id, newData) => {
@@ -2188,16 +2746,6 @@
                  ...prev,
                  [id]: mode === 'preview'
              }));
-          };
-
-          const toggleExpand = (id) => {
-            const newExpanded = new Set(expandedIds);
-            if (newExpanded.has(id)) {
-                newExpanded.delete(id);
-            } else {
-                newExpanded.add(id);
-            }
-            setExpandedIds(newExpanded);
           };
 
           const generateHTML = (currentBlocks = blocks) => {
@@ -2248,79 +2796,55 @@
           const currentGeneratedHTML = generateHTML();
           const hasChanges = tempCode.replace(/\r\n/g, '\n') !== currentGeneratedHTML.replace(/\r\n/g, '\n');
 
+          const isBuilder = activeTab === 'builder';
+          const selectedBlock = blocks.find(b => b.id === selectedId);
+          const navigatorProps = {
+            blocks, drag, startDrag, selectedId, hoveredId,
+            onHover: setHoveredId, onMove: moveBlock, onDuplicate: duplicateBlock, onRemove: removeBlock,
+          };
+
           return (
             <div className="min-h-screen bg-slate-50 font-sans text-slate-800 flex flex-col md:flex-row">
               
 
               {/* Sidebar / Controls */}
-              <div className="w-full md:w-64 bg-white border-r border-slate-200 flex flex-col h-auto md:h-screen sticky top-0 z-10">
-                <div className="p-5 border-b border-slate-100">
+              <div className={`w-full shrink-0 bg-white border-r border-slate-200 flex flex-col h-auto md:h-screen sticky top-0 z-10 ${isBuilder ? 'md:w-80 xl:w-96' : 'md:w-64'}`}>
+                <div className="px-4 py-4 border-b border-slate-100">
                   <img src="assets/envato-logo.webp" alt="Envato" className="h-8 w-auto" />
                   <p className="text-xs text-slate-500 mt-2">CC Generator · Description Tool</p>
                 </div>
 
-                <div className="p-5 flex-1 overflow-y-auto">
-                  <h3 className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-3">Add Blocks</h3>
-                  <div className="grid grid-cols-1 gap-2">
-                    <button onClick={() => addBlock(BlockTypes.TITLE)} className="flex items-center gap-3 px-4 py-3 bg-slate-50 hover:bg-brand-50 text-slate-700 hover:text-brand-700 rounded-lg border border-slate-200 transition-colors text-left">
-                      <TypeIcon size={18} />
-                      <span className="text-sm font-medium">Title / Heading</span>
+                {isBuilder && selectedBlock ? (
+                <div className="flex-1 min-h-0 flex flex-col">
+                  {/* Settings of the selected block */}
+                  <div className="px-4 py-3 border-b border-slate-100 bg-slate-50">
+                    <button onClick={() => setSelectedId(null)} className="flex items-center gap-1 text-xs font-semibold text-brand-600 hover:text-brand-700">
+                      <ChevronLeft size={14} /> Widgets
                     </button>
-                    <button onClick={() => addBlock(BlockTypes.SUBHEADING)} className="flex items-center gap-3 px-4 py-3 bg-slate-50 hover:bg-brand-50 text-slate-700 hover:text-brand-700 rounded-lg border border-slate-200 transition-colors text-left">
-                      <HeadingIcon size={18} />
-                      <span className="text-sm font-medium">Sub Heading</span>
-                    </button>
-                    <button onClick={() => addBlock(BlockTypes.DETAILS)} className="flex items-center gap-3 px-4 py-3 bg-slate-50 hover:bg-brand-50 text-slate-700 hover:text-brand-700 rounded-lg border border-slate-200 transition-colors text-left">
-                      <FileText size={18} />
-                      <span className="text-sm font-medium">Details / HTML</span>
-                    </button>
-                    <button onClick={() => addBlock(BlockTypes.IMAGE)} className="flex items-center gap-3 px-4 py-3 bg-slate-50 hover:bg-brand-50 text-slate-700 hover:text-brand-700 rounded-lg border border-slate-200 transition-colors text-left">
-                      <ImageIcon size={18} />
-                      <span className="text-sm font-medium">Image</span>
-                    </button>
-                    <button onClick={() => addBlock(BlockTypes.IMAGE_ROW)} className="flex items-center gap-3 px-4 py-3 bg-slate-50 hover:bg-brand-50 text-slate-700 hover:text-brand-700 rounded-lg border border-slate-200 transition-colors text-left">
-                      <Images size={18} />
-                      <span className="text-sm font-medium">Multi-Image Row</span>
-                    </button>
-                    <button onClick={() => addBlock(BlockTypes.TABLE)} className="flex items-center gap-3 px-4 py-3 bg-slate-50 hover:bg-brand-50 text-slate-700 hover:text-brand-700 rounded-lg border border-slate-200 transition-colors text-left">
-                      <TableIcon size={18} />
-                      <span className="text-sm font-medium">Data Table</span>
-                    </button>
-                    <button onClick={() => addBlock(BlockTypes.LIST)} className="flex items-center gap-3 px-4 py-3 bg-slate-50 hover:bg-brand-50 text-slate-700 hover:text-brand-700 rounded-lg border border-slate-200 transition-colors text-left">
-                      <List size={18} />
-                      <span className="text-sm font-medium">List</span>
-                    </button>
-                    <button onClick={() => addBlock(BlockTypes.LOG)} className="flex items-center gap-3 px-4 py-3 bg-slate-50 hover:bg-brand-50 text-slate-700 hover:text-brand-700 rounded-lg border border-slate-200 transition-colors text-left">
-                      <History size={18} />
-                      <span className="text-sm font-medium">Change Log</span>
-                    </button>
-                    <button onClick={() => addBlock(BlockTypes.CREDENTIALS)} className="flex items-center gap-3 px-4 py-3 bg-slate-50 hover:bg-brand-50 text-slate-700 hover:text-brand-700 rounded-lg border border-slate-200 transition-colors text-left">
-                      <Lock size={18} />
-                      <span className="text-sm font-medium">Credentials</span>
-                    </button>
-                    {/* NEW GROUP BUTTON */}
-                    <button onClick={() => addBlock(BlockTypes.GROUP)} className="flex items-center gap-3 px-4 py-3 bg-slate-50 hover:bg-brand-50 text-slate-700 hover:text-brand-700 rounded-lg border border-slate-200 transition-colors text-left">
-                      <Folder size={18} />
-                      <span className="text-sm font-medium">Group Block</span>
-                    </button>
-                    <button onClick={() => addBlock(BlockTypes.BREAK_LINE)} className="flex items-center gap-3 px-4 py-3 bg-slate-50 hover:bg-brand-50 text-slate-700 hover:text-brand-700 rounded-lg border border-slate-200 transition-colors text-left">
-                      <Minus size={18} />
-                      <span className="text-sm font-medium">Break Line</span>
-                    </button>
-                  </div>
-
-                  <div className="mt-8 p-4 bg-blue-50 rounded-lg border border-blue-100 text-blue-800 text-xs">
-                    <div className="flex items-center gap-2 font-bold mb-1">
-                      <AlertCircle size={14} />
-                      Reminder
+                    <div className="flex items-center gap-1 mt-2">
+                      <input
+                        type="text"
+                        value={selectedBlock.name || ''}
+                        placeholder={getBlockLabel(selectedBlock.type)}
+                        onChange={(e) => updateBlockName(selectedBlock.id, e.target.value)}
+                        title="Block name"
+                        className="flex-1 min-w-0 bg-transparent text-sm font-bold text-slate-700 capitalize focus:outline-none placeholder-slate-500"
+                      />
+                      <button title="Duplicate" onClick={() => duplicateBlock(selectedBlock.id)} className="p-1.5 rounded text-slate-500 hover:bg-white"><Copy size={15} /></button>
+                      <button title="Delete" onClick={() => removeBlock(selectedBlock.id)} className="p-1.5 rounded text-red-400 hover:bg-red-50 hover:text-red-600"><Trash2 size={15} /></button>
                     </div>
-                    CodeCanyon forbids CSS. This tool generates pure HTML tags only to ensure your item is not soft-rejected.
+                  </div>
+                  <div className="builder-settings flex-1 overflow-y-auto p-4">
+                    <BlockEditor key={selectedBlock.id} block={selectedBlock} onChange={(d) => updateBlock(selectedBlock.id, d)} />
                   </div>
                 </div>
+                ) : (
+                <Palette tiles={isBuilder} onAdd={addBlock} startDrag={startDrag} />
+                )}
               </div>
 
               {/* Main Content Area */}
-              <div className="flex-1 flex flex-col h-screen overflow-hidden">
+              <div className="flex-1 min-w-0 flex flex-col h-screen overflow-hidden">
                 
                 {/* Header Tabs */}
                 <div className="bg-white border-b border-slate-200 px-6 py-4 flex justify-between items-center shrink-0">
@@ -2331,12 +2855,11 @@
                     >
                       Editor
                     </button>
-                    {/* NEW STRUCTURE TAB */}
                     <button 
-                      onClick={() => setActiveTab('structure')}
-                      className={`px-4 py-1.5 rounded-md text-sm font-medium transition-all ${activeTab === 'structure' ? 'bg-white text-brand-600 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
+                      onClick={() => setActiveTab('builder')}
+                      className={`px-4 py-1.5 rounded-md text-sm font-medium transition-all ${activeTab === 'builder' ? 'bg-white text-brand-600 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
                     >
-                      <span className="flex items-center gap-2"><List size={14}/> Structure</span>
+                      <span className="flex items-center gap-2"><LayoutIcon size={14}/> Builder</span>
                     </button>
                     <button 
                       onClick={() => setActiveTab('preview')}
@@ -2426,13 +2949,15 @@
                 </div>
 
                 {/* Content Body */}
-                <div ref={scrollRef} className="flex-1 overflow-y-auto p-6 bg-slate-50/50">
+                <div data-drop-scroll className="flex-1 overflow-y-auto p-6 bg-slate-50/50">
                   
                   {/* EDITOR VIEW */}
                   {activeTab === 'editor' && (
-                    <div ref={listRef} className="max-w-3xl mx-auto space-y-4 pb-20">
+                    <div className="-m-6 h-[calc(100%+3rem)] flex">
+                    <div ref={cardsRef} data-cards data-drop-scroll className="flex-1 min-w-0 overflow-y-auto p-6">
+                    <div data-drop-list className="max-w-3xl mx-auto space-y-4 pb-20">
                       {blocks.length === 0 && (
-                        <div className="text-center py-20 text-slate-400 border-2 border-dashed border-slate-200 rounded-xl">
+                        <div className={`text-center py-20 border-2 border-dashed rounded-xl ${drag?.insertAt === 0 ? 'border-brand-500 bg-brand-50 text-brand-700' : 'border-slate-200 text-slate-400'}`}>
                           <p>No blocks added yet.</p>
                           <p className="text-sm">Select a type from the sidebar to start building.</p>
                         </div>
@@ -2441,7 +2966,7 @@
                       {blocks.map((block, index) => {
                          const isPreviewMode = previewModeIds[block.id];
                          return (
-                        <div key={block.id} className="draggable-item relative">
+                        <div key={block.id} data-block={block.id} className="draggable-item relative">
                           {/* Drop position line */}
                           {drag?.insertAt === index && (
                               <div className="drop-line absolute -top-2.5 left-0 right-0 h-1 rounded-full bg-brand-500 pointer-events-none" />
@@ -2450,7 +2975,7 @@
                               <div className="drop-line absolute -bottom-2.5 left-0 right-0 h-1 rounded-full bg-brand-500 pointer-events-none" />
                           )}
                         <div className={`rounded-xl shadow-sm border overflow-hidden group transition-shadow ${
-                            drag?.from === index ? 'bg-brand-50 border-dashed border-brand-400 opacity-50' : 'bg-white border-slate-200 hover:shadow-md'
+                            drag?.from === index ? 'bg-brand-50 border-dashed border-brand-400 opacity-50' : selectedId === block.id ? 'bg-white border-brand-500' : 'bg-white border-slate-200 hover:shadow-md'
                         }`}>
                           {/* Block Header: drag it to move the card */}
                           <div
@@ -2461,17 +2986,7 @@
                               <div className="drag-handle touch-none -ml-1 text-slate-400" title="Drag to move">
                                   <GripVertical size={16} />
                               </div>
-                              {block.type === BlockTypes.TITLE && <TypeIcon size={14} className="shrink-0" />}
-                              {block.type === BlockTypes.SUBHEADING && <HeadingIcon size={14} className="shrink-0" />}
-                              {block.type === BlockTypes.DETAILS && <FileText size={14} className="shrink-0" />}
-                              {block.type === BlockTypes.IMAGE && <ImageIcon size={14} className="shrink-0" />}
-                              {block.type === BlockTypes.IMAGE_ROW && <Images size={14} className="shrink-0" />}
-                              {block.type === BlockTypes.TABLE && <TableIcon size={14} className="shrink-0" />}
-                              {block.type === BlockTypes.LOG && <History size={14} className="shrink-0" />}
-                              {block.type === BlockTypes.CREDENTIALS && <Lock size={14} className="shrink-0" />}
-                              {block.type === BlockTypes.BREAK_LINE && <Minus size={14} className="shrink-0" />}
-                              {block.type === BlockTypes.GROUP && <Folder size={14} className="shrink-0" />}
-                              {block.type === BlockTypes.LIST && <List size={14} className="shrink-0" />}
+                              {React.createElement(BLOCK_ICONS[block.type] || FileText, { size: 14 })}
                               
                               <input
                                   type="text"
@@ -2499,6 +3014,13 @@
                                     title="Move Down"
                                   >
                                     <MoveDown size={14} />
+                                  </button>
+                                  <button 
+                                    onClick={() => duplicateBlock(block.id)}
+                                    className="p-1.5 text-slate-400 hover:bg-white hover:text-slate-700 rounded transition-colors"
+                                    title="Duplicate Block"
+                                  >
+                                    <Copy size={14} />
                                   </button>
                                   <button 
                                     onClick={() => removeBlock(block.id)}
@@ -2537,44 +3059,7 @@
                                     <BlockPreview html={generateSingleBlockHTML(block)} />
                                 </div>
                             ) : (
-                                <React.Fragment>
-                                    {block.type === BlockTypes.TITLE && (
-                                      <TitleEditor data={block.data} onChange={(d) => updateBlock(block.id, d)} />
-                                    )}
-                                    {block.type === BlockTypes.SUBHEADING && (
-                                      <SubHeadingEditor data={block.data} onChange={(d) => updateBlock(block.id, d)} />
-                                    )}
-                                    {block.type === BlockTypes.DETAILS && (
-                                      <DetailsEditor data={block.data} onChange={(d) => updateBlock(block.id, d)} />
-                                    )}
-                                    {block.type === BlockTypes.IMAGE && (
-                                      <ImageEditor data={block.data} onChange={(d) => updateBlock(block.id, d)} />
-                                    )}
-                                    {block.type === BlockTypes.IMAGE_ROW && (
-                                      <ImageRowEditor data={block.data} onChange={(d) => updateBlock(block.id, d)} />
-                                    )}
-                                    {block.type === BlockTypes.TABLE && (
-                                      <TableEditor data={block.data} onChange={(d) => updateBlock(block.id, d)} />
-                                    )}
-                                    {block.type === BlockTypes.LOG && (
-                                      <LogEditor data={block.data} onChange={(d) => updateBlock(block.id, d)} />
-                                    )}
-                                    {block.type === BlockTypes.CREDENTIALS && (
-                                      <CredentialsEditor data={block.data} onChange={(d) => updateBlock(block.id, d)} />
-                                    )}
-                                    {block.type === BlockTypes.BREAK_LINE && (
-                                        <div className="p-4 text-center text-slate-400">
-                                            <hr className="border-t-2 border-dashed border-slate-200 my-2" />
-                                            <span className="text-xs uppercase font-bold tracking-wider">Horizontal Line Separator</span>
-                                        </div>
-                                    )}
-                                    {block.type === BlockTypes.GROUP && (
-                                        <GroupEditor data={block.data} onChange={(d) => updateBlock(block.id, d)} />
-                                    )}
-                                    {block.type === BlockTypes.LIST && (
-                                        <ListEditor data={block.data} onChange={(d) => updateBlock(block.id, d)} />
-                                    )}
-                                </React.Fragment>
+                                <BlockEditor block={block} onChange={(d) => updateBlock(block.id, d)} />
                             )}
                           </div>
                         </div>
@@ -2582,151 +3067,39 @@
                       );
                       })}
                     </div>
-                  )}
-
-                  {/* STRUCTURE VIEW */}
-                  {activeTab === 'structure' && (
-                    <div className="max-w-2xl mx-auto pb-20">
-                        <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6">
-                            <h2 className="text-lg font-bold text-slate-800 mb-4 flex items-center gap-2">
-                                <List size={20} /> Reorder & Organize
-                            </h2>
-                            <p className="text-sm text-slate-500 mb-6">Drag blocks to reorder them or use the up/down arrows.</p>
-                            
-                            <div ref={listRef} className="space-y-2">
-                                {blocks.map((block, index) => {
-                                    // Calculate Preview Text for this block
-                                    const previewText = (() => {
-                                        switch(block.type) {
-                                            case BlockTypes.TITLE: return block.data.text;
-                                            case BlockTypes.SUBHEADING: return block.data.text;
-                                            case BlockTypes.DETAILS: return block.data.content?.replace(/<[^>]+>/g, '') || 'No content';
-                                            case BlockTypes.IMAGE: return block.data.url;
-                                            case BlockTypes.IMAGE_ROW: return `${(block.data.images || []).length} images`;
-                                            case BlockTypes.TABLE: return `${(block.data.rows || []).length} rows`;
-                                            case BlockTypes.CREDENTIALS: return `${block.data.title}`;
-                                            case BlockTypes.GROUP: return `${(block.data.blocks || []).length} items inside`;
-                                            case BlockTypes.LIST: return `${(block.data.items || []).length} items`;
-                                            default: return '';
-                                        }
-                                    })();
-
-                                    const isExpanded = expandedIds.has(block.id);
-
-                                    return (
-                                    <div 
-                                        key={block.id}
-                                        className={`draggable-item relative flex flex-col border rounded-lg transition-colors cursor-grab select-none ${
-                                            drag?.from === index
-                                                ? 'bg-brand-50 border-dashed border-brand-400 opacity-50'
-                                                : 'bg-slate-50 border-slate-200 hover:border-brand-200 hover:shadow-sm'
-                                        }`}
-                                        onPointerDown={(e) => startDrag(e, index)}
-                                    >
-                                        {/* Drop position line */}
-                                        {drag?.insertAt === index && (
-                                            <div className="drop-line absolute -top-1.5 left-0 right-0 h-1 rounded-full bg-brand-500 pointer-events-none" />
-                                        )}
-                                        {drag?.insertAt === blocks.length && index === blocks.length - 1 && (
-                                            <div className="drop-line absolute -bottom-1.5 left-0 right-0 h-1 rounded-full bg-brand-500 pointer-events-none" />
-                                        )}
-
-                                        {/* Main Row Content */}
-                                        <div className="flex items-center gap-3 p-3">
-                                            <div className="drag-handle text-slate-400 touch-none">
-                                                <GripVertical size={20} />
-                                            </div>
-                                            
-                                            <div className="flex-1 flex items-center gap-3 overflow-hidden">
-                                                <div className="p-2 bg-white rounded border border-slate-200 text-slate-500 shrink-0">
-                                                    {block.type === BlockTypes.TITLE && <TypeIcon size={16} />}
-                                                    {block.type === BlockTypes.SUBHEADING && <HeadingIcon size={16} />}
-                                                    {block.type === BlockTypes.DETAILS && <FileText size={16} />}
-                                                    {block.type === BlockTypes.IMAGE && <ImageIcon size={16} />}
-                                                    {block.type === BlockTypes.IMAGE_ROW && <Images size={16} />}
-                                                    {block.type === BlockTypes.TABLE && <TableIcon size={16} />}
-                                                    {block.type === BlockTypes.LOG && <History size={16} />}
-                                                    {block.type === BlockTypes.CREDENTIALS && <Lock size={16} />}
-                                                    {block.type === BlockTypes.BREAK_LINE && <Minus size={16} />}
-                                                    {block.type === BlockTypes.GROUP && <Folder size={16} />}
-                                                    {block.type === BlockTypes.LIST && <List size={16} />}
-                                                </div>
-                                                <div className="min-w-0">
-                                                    <div className="text-sm font-bold text-slate-700 capitalize">
-                                                        {block.name || getBlockLabel(block.type)}
-                                                    </div>
-                                                    <div 
-                                                        className="text-xs text-slate-400 truncate max-w-full cursor-help"
-                                                        title={previewText} // Tooltip on hover
-                                                    >
-                                                        {previewText || block.id}
-                                                    </div>
-                                                </div>
-                                            </div>
-
-                                            <div className="flex items-center gap-1 border-l border-slate-200 pl-3">
-                                                {/* Expand Button */}
-                                                <button
-                                                    onClick={(e) => {
-                                                        e.stopPropagation(); // Prevent drag start if clicking button
-                                                        toggleExpand(block.id);
-                                                    }}
-                                                    className={`p-1.5 rounded transition-colors ${isExpanded ? 'text-brand-600 bg-brand-50' : 'text-slate-400 hover:bg-white hover:text-slate-700'}`}
-                                                    title={isExpanded ? "Collapse Content" : "Preview Content"}
-                                                >
-                                                    {isExpanded ? <EyeOff size={16} /> : <Eye size={16} />}
-                                                </button>
-
-                                                <button 
-                                                    onClick={() => moveBlock(index, 'up')} 
-                                                    disabled={index === 0}
-                                                    className="p-1.5 text-slate-400 hover:bg-white hover:text-slate-700 rounded disabled:opacity-30"
-                                                >
-                                                    <MoveUp size={16} />
-                                                </button>
-                                                <button 
-                                                    onClick={() => moveBlock(index, 'down')} 
-                                                    disabled={index === blocks.length - 1}
-                                                    className="p-1.5 text-slate-400 hover:bg-white hover:text-slate-700 rounded disabled:opacity-30"
-                                                >
-                                                    <MoveDown size={16} />
-                                                </button>
-                                                <button 
-                                                    onClick={() => removeBlock(block.id)}
-                                                    className="p-1.5 text-red-300 hover:bg-red-50 hover:text-red-600 rounded ml-1"
-                                                >
-                                                    <Trash2 size={16} />
-                                                </button>
-                                            </div>
-                                        </div>
-
-                                        {/* Expanded Content Preview - True HTML Render */}
-                                        {isExpanded && (
-                                            <div className="px-3 pb-3 pt-0 text-xs border-t border-slate-100 bg-slate-50/50">
-                                                <div className="cc-preview mt-2 px-4 bg-white rounded border border-slate-200 max-h-60 overflow-y-auto">
-                                                    <BlockPreview html={generateSingleBlockHTML(block)} />
-                                                </div>
-                                            </div>
-                                        )}
-                                    </div>
-                                );
-                                })}
-                            </div>
-                        </div>
-
+                    </div>
+                    <Navigator
+                      {...navigatorProps}
+                      onSelect={(id) => { setSelectedId(id); reveal(cardsRef.current, id); }}
+                      className="hidden lg:flex w-64 xl:w-72 border-l"
+                    />
                     </div>
                   )}
 
-                  {/* Floating copy of the block being dragged (Editor and Structure) */}
-                  {drag && blocks[drag.from] && (
+                  {/* BUILDER VIEW */}
+                  {isBuilder && (
+                    <div className="-m-6 h-[calc(100%+3rem)] flex relative">
+                      <BuilderCanvas {...navigatorProps} onSelect={setSelectedId} onChange={updateBlock} />
+                      {showNavigator ? (
+                        <Navigator {...navigatorProps} onSelect={setSelectedId} onClose={() => setShowNavigator(false)} className="hidden lg:flex w-60 xl:w-72 border-l" />
+                      ) : (
+                        <button onClick={() => setShowNavigator(true)} className="hidden lg:flex absolute top-3 right-5 z-30 items-center gap-2 px-3 py-1.5 bg-white border border-slate-200 rounded-md shadow text-xs font-semibold text-slate-600 hover:text-brand-700">
+                          <List size={14} /> Structure
+                        </button>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Label that follows the pointer while dragging */}
+                  {drag && (
                       <div
-                          className="drag-ghost fixed z-50 flex items-center gap-3 p-3 bg-white border-2 border-brand-500 rounded-lg shadow-xl pointer-events-none"
-                          style={{ left: drag.left, top: drag.top, width: drag.width }}
+                          className={`drag-ghost fixed z-50 flex items-center gap-2 px-3 py-2 bg-white border-2 rounded-lg shadow-xl pointer-events-none ${drag.insertAt === null ? 'border-slate-300 opacity-70' : 'border-brand-500'}`}
+                          style={{ left: drag.x + 12, top: drag.y + 12 }}
                       >
-                          <div className="text-brand-500"><GripVertical size={20} /></div>
-                          <div className="text-sm font-bold text-slate-700 capitalize truncate">
-                              {blocks[drag.from].name || getBlockLabel(blocks[drag.from].type)}
-                          </div>
+                          <span className="text-brand-600">{drag.type ? <Plus size={16} /> : <GripVertical size={16} />}</span>
+                          <span className="text-sm font-bold text-slate-700 capitalize max-w-[14rem] truncate">
+                              {drag.type ? getBlockLabel(drag.type) : blocks[drag.from] && (blocks[drag.from].name || getBlockLabel(blocks[drag.from].type))}
+                          </span>
                       </div>
                   )}
 
